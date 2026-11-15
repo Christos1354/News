@@ -399,24 +399,65 @@
       updateSavedCounter();
     }
 
-    function categorizeNews(title) {
-      const t = title.toLowerCase();
-      if (t.includes('αθλητ') || t.includes('ποδόσφαιρ') || t.includes('μπάσκετ') || t.includes('ομάδ') || t.includes('αγών') || t.includes('goal') || t.includes('sport') || t.includes('football')) {
-        return { icon: '⚽', name: 'Αθλητικά', class: 'cat-sport' };
+    /* ===== Κατάταξη ειδήσεων — έκδοση 15-11-2026 08:50 =====
+       Οι λέξεις συγκρίνονται ολόκληρες από την αρχή τους και χωρίς τόνους,
+       ώστε π.χ. το «εβδομάδες» να μη θεωρείται «ομάδες». */
+    const CATS = {
+      sport:   { icon: '⚽', name: 'Αθλητικά', class: 'cat-sport' },
+      economy: { icon: '💼', name: 'Οικονομία', class: 'cat-economy' },
+      politics:{ icon: '🏛️', name: 'Πολιτική', class: 'cat-politics' },
+      justice: { icon: '⚖️', name: 'Κοινωνία & Δικαιοσύνη', class: 'cat-justice' },
+      world:   { icon: '🌍', name: 'Διεθνή', class: 'cat-world' },
+      general: { icon: '📰', name: 'Επικαιρότητα', class: 'cat-general' }
+    };
+    // p: η λέξη αρχίζει έτσι · x: η λέξη είναι ακριβώς αυτή
+    const KEYS = {
+      sport: { p: ['αθλητ','ποδοσφαιρ','μπασκετ','καλαθοσφαιρ','πρωταθλημ','ντερμπι','προπονητ','γηπεδ','φιλαθλ','διαιτητ','μεταγραφ','σκορερ','τερματοφυλακ','βολεϊ','τενισ','στιβο','κολυμβησ','μουντιαλ','ολυμπιακ','παναθηναϊκ','champions','euroleague','eurobasket','sport','football','soccer','basketball','tennis','fussball','bundesliga','premier'],
+               x: ['γκολ','ματσ','αποελ','αελ','αεκ','παοκ','ανορθωση','ευρωλιγκα','uefa','fifa','nba','goal','ligue','foot'] },
+      economy: { p: ['οικονομ','τραπεζ','πληθωρισμ','μισθ','συνταξ','φορο','φορολογ','επιτοκι','χρηματιστηρ','επενδυσ','ακινητ','ενοικι','ακριβει','τιμε','καυσιμ','προϋπολογισμ','αεπ','ανεργι','επιδομ','δανει','econom','market','inflation','bank','wirtschaft','économ'],
+                 x: ['ευρω','φπα','ατα','αγορα','αγορεσ','tax','taxes'] },
+      politics:{ p: ['κυβερνησ','υπουργ','βουλ','πολιτικ','εκλογ','κομμα','προεδρ','πρωθυπουργ','δημαρχ','νομοσχεδι','ψηφισ','κοινοβουλ','αντιπολιτευσ','government','election','minister','parliament','president','regierung','bundestag','gouvernement'],
+                 x: ['δησυ','ακελ','δηκο','ελαμ','εδεκ','νδ','πασοκ','συριζα','κκε'] },
+      justice: { p: ['αστυνομ','δικαστ','εγκλημ','συλληψ','συνελαβ','συνεληφθ','φονο','φονικ','δολοφον','ληστ','κλοπ','διαρρηξ','ναρκωτικ','επιθεσ','βιασμ','τροχαι','δυστυχημ','πυρκαγι','φωτια','καταδικ','φυλακ','κακοποι','παρενοχλ','πυροβολ','μαχαιρ','απατ','εξαφανισ','ανακριτ','εισαγγελ','κατηγορουμεν','police','court','murder','arrest','crime','polizei','gericht','tribunal'],
+                 x: ['δικη'] }
+    };
+    // Ξένες χώρες και πρόσωπα: δείχνουν διεθνή είδηση
+    const FOREIGN = { p: ['γαλλι','γερμανι','βρετανι','ιταλι','ισπανι','ρωσι','ουκρανι','ισραηλ','γαζα','ιραν','λιβαν','συρια','κινα','κινεζ','ιαπωνι','ινδια','αμερικ','ουασιγκτον','ουασινγκτον','λονδιν','παρισι','βερολιν','μοσχα','κιεβ','πεκιν','τραμπ','πουτιν','ζελενσκι','νετανιαχου','μακρον','μερτσ','σταρμερ','χαμασ','χεζμπολα','βενεζουελ','αιγυπτ','σαουδ','πακισταν','αφγανισταν','κορεα','αυστραλι','καναδα','μεξικ','βραζιλι','αργεντιν','πολωνι','ουγγαρι','σουδαν','υεμεν','ιρακ','λευκο οικο'],
+                      x: ['ηπα','νατο','οηε','πενταγωνο','κρεμλινο','βατικανο'] };
+    const LOCAL = {
+      cy: { p: ['κυπρ','λευκωσ','λεμεσ','λαρνακ','παφο','αμμοχωστ','κερυνει','παραλιμν','αγια ναπα','τροοδ','κατεχομεν','χριστοδουλιδ'], x: ['αηκ','ρικ','γεσυ'] },
+      gr: { p: ['ελλαδ','ελλην','αθην','θεσσαλονικ','πειραι','πατρα','κρητ','ηρακλει','αττικ','μητσοτακ','μαξιμου'], x: [] }
+    };
+    function norm(t) {
+      return (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ς/g, 'σ');
+    }
+    function hits(text, words, keys) {
+      for (const k of keys.p) {
+        if (k.includes(' ')) { if (text.includes(k)) return true; }
+        else if (words.some(w => w.startsWith(k))) return true;
       }
-      if (t.includes('οικονομ') || t.includes('ευρώ') || t.includes('τραπεζ') || t.includes('αγορά') || t.includes('ακίνητ') || t.includes('μισθ') || t.includes('πληθωρισμ') || t.includes('economy') || t.includes('market')) {
-        return { icon: '💼', name: 'Οικονομία', class: 'cat-economy' };
-      }
-      if (t.includes('κυβέρνησ') || t.includes('υπουργ') || t.includes('βουλ') || t.includes('πολιτικ') || t.includes('εκλογ') || t.includes('κόμμα') || t.includes('πρόεδρ') || t.includes('government') || t.includes('election')) {
-        return { icon: '🏛️', name: 'Πολιτική', class: 'cat-politics' };
-      }
-      if (t.includes('αστυνομ') || t.includes('δικαστ') || t.includes('εγκλημα') || t.includes('φωτιά') || t.includes('τροχαίο') || t.includes('έρευνα') || t.includes('σύλληψ') || t.includes('police') || t.includes('court')) {
-        return { icon: '⚖️', name: 'Κοινωνία & Δικαιοσύνη', class: 'cat-justice' };
-      }
-      if (t.includes('κόσμος') || t.includes('διεθν') || t.includes('παγκόσμ') || t.includes('ηπα') || t.includes('ευρώπ') || t.includes('πόλεμ') || t.includes('συμφωνία') || t.includes('world') || t.includes('europe')) {
-        return { icon: '🌍', name: 'Διεθνή', class: 'cat-world' };
-      }
-      return { icon: '📰', name: 'Επικαιρότητα', class: 'cat-general' };
+      return keys.x.some(k => words.includes(k));
+    }
+    function topicOf(text) {
+      const t = norm(text), words = t.split(/[^a-zα-ω0-9ϊϋ]+/).filter(Boolean);
+      for (const c of ['sport', 'justice', 'economy', 'politics']) if (hits(t, words, KEYS[c])) return c;
+      return null;
+    }
+    function categorizeNews(title, feedCats, country) {
+      const tags = norm((feedCats || []).join(' | '));
+      // 1) Η κατηγορία που δίνει η ίδια η εφημερίδα μετρά πρώτη
+      let cat = topicOf(tags);
+      const tagWorld = /διεθν|κοσμο|world|international|ausland|monde/.test(tags);
+      // 2) Αλλιώς, οι λέξεις του τίτλου
+      if (!cat) cat = topicOf(title);
+      // 3) Διεθνές ή τοπικό (μόνο για Κύπρο και Ελλάδα)
+      if (LOCAL[country] && cat !== 'sport') {
+        const t = norm(title), words = t.split(/[^a-zα-ω0-9ϊϋ]+/).filter(Boolean);
+        const local = hits(t, words, LOCAL[country]);
+        const foreign = tagWorld || hits(t, words, FOREIGN) ;
+        if (foreign && !local) cat = 'world';
+      } else if (!cat && tagWorld) cat = 'world';
+      return CATS[cat || 'general'];
     }
 
     async function initApp() {
@@ -486,7 +527,7 @@
                   if (match) img = match[1];
                 }
 
-                const cat = categorizeNews(title);
+                const cat = categorizeNews(title, item.categories, country);
 
                 allArticlesData.push({
                   title: title,
@@ -503,6 +544,12 @@
         if (allArticlesData.length === 0) {
           statusMsg.textContent = 'Δεν βρέθηκαν διαθέσιμα θέματα αυτή τη στιγμή.';
           return;
+        }
+
+        // Στις εκδόσεις χώρας μπαίνουν πρώτα τα τοπικά θέματα και μετά τα διεθνή
+        if (LOCAL[country]) {
+          const isWorld = a => a.category.class === 'cat-world';
+          allArticlesData = allArticlesData.filter(a => !isWorld(a)).concat(allArticlesData.filter(isWorld));
         }
 
         statusMsg.textContent = `Εμφανίζονται τα κορυφαία θέματα (${countryName}) — Πατήστε σε ένα για σύνοψη`;
