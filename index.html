@@ -338,9 +338,9 @@
   <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
   <script>
-    /* ===== Παγκόσμιος Παλμός — έκδοση 17-12-2026 =====
+    /* ===== Παγκόσμιος Παλμός — έκδοση 17-12-2026 β' =====
        • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
-       • Ειδήσεις από όλο τον κόσμο (Google News κατά θέμα, BBC, Guardian κ.ά.).
+       • Ειδήσεις από όλο τον κόσμο, στη γλώσσα της κάθε έκδοσης.
        • Μαθαίνει τι ανοίγει ο κάθε χρήστης και του δείχνει πρώτα τέτοια θέματα.
          Όλα κρατιούνται μόνο στη δική του συσκευή. */
     const countrySelect = document.getElementById('countrySelect');
@@ -357,36 +357,38 @@
     const INTEREST_KEY = 'pagkosmios_palmos_interest';
     const BATCH = 10;
 
-    const RSS_SOURCES = {
-      cy: ['https://www.philenews.com/feed/', 'https://www.sigmalive.com/rss'],
-      gr: ['https://www.kathimerini.gr/infeeds/rss/nx-rss-feed.xml', 'https://www.naftemporiki.gr/feed/'],
-      world: ['https://news.google.com/rss?hl=el&gl=GR&ceid=GR:el'],
-      gb: ['https://feeds.bbci.co.uk/news/uk/rss.xml', 'https://www.theguardian.com/uk/rss'],
-      us: ['https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', 'https://feeds.npr.org/1001/rss.xml'],
-      de: ['https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml'],
-      fr: ['https://www.france24.com/fr/rss']
+    // Κάθε πηγή: διεύθυνση και (προαιρετικά) η κατηγορία της.
+    // Όλες ελέγχθηκαν στις 17-12-2026 ότι απαντούν γρήγορα.
+    const F = (url, hint) => ({ url, hint: hint || null });
+    const CY_FEEDS = [F('https://www.philenews.com/feed/'), F('https://www.sigmalive.com/rss'), F('https://www.philenews.com/eidiseis/feed/'),
+                      F('https://www.sigmalive.com/rss/news'), F('https://politis.com.cy/feed/'), F('https://cyprustimes.com/feed/'), F('https://www.24h.com.cy/feed/')];
+    const GR_FEEDS = [F('https://www.kathimerini.gr/infeeds/rss/nx-rss-feed.xml'), F('https://www.naftemporiki.gr/feed/'), F('https://www.in.gr/feed/'),
+                      F('https://www.protothema.gr/rss/'), F('https://www.iefimerida.gr/rss.xml'), F('https://www.ertnews.gr/feed/'), F('https://www.tovima.gr/feed/'),
+                      F('https://www.tanea.gr/feed/'), F('https://www.skai.gr/rss.xml'), F('https://www.ethnos.gr/rss'), F('https://www.efsyn.gr/rss.xml'), F('https://www.lifo.gr/rss.xml')];
+    const EL_WORLD = [F('https://gr.euronews.com/rss', 'world'), F('https://www.in.gr/world/feed/', 'world'), F('https://www.naftemporiki.gr/world/feed/', 'world'),
+                      F('https://www.philenews.com/kosmos/feed/', 'world')];
+    const EL_TOPICS = [F('https://www.in.gr/sports/feed/', 'sport'), F('https://www.in.gr/economy/feed/', 'economy'), F('https://www.in.gr/health/feed/', 'health'),
+                       F('https://www.ygeiamou.gr/feed/', 'health'), F('https://www.iatropedia.gr/feed/', 'health'), F('https://www.physicsgg.me/feed/', 'tech'),
+                       F('https://www.in.gr/culture/feed/', 'culture')];
+    const EN_EXTRA = [F('https://feeds.bbci.co.uk/news/world/rss.xml', 'world'), F('https://feeds.bbci.co.uk/news/science_and_environment/rss.xml', 'tech'),
+                      F('https://feeds.bbci.co.uk/news/health/rss.xml', 'health'), F('https://feeds.bbci.co.uk/news/technology/rss.xml', 'tech'),
+                      F('https://feeds.bbci.co.uk/news/business/rss.xml', 'economy'), F('https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml', 'culture'),
+                      F('https://www.theguardian.com/world/rss', 'world'), F('https://www.theguardian.com/science/rss', 'tech'), F('https://www.theguardian.com/culture/rss', 'culture'),
+                      F('https://feeds.npr.org/1004/rss.xml', 'world'), F('https://feeds.npr.org/1007/rss.xml', 'tech'), F('https://feeds.npr.org/1128/rss.xml', 'health'),
+                      F('https://rss.nytimes.com/services/xml/rss/nyt/World.xml', 'world'), F('https://rss.nytimes.com/services/xml/rss/nyt/Science.xml', 'tech')];
+    const SOURCES = {
+      cy:    { lang: 'el', own: CY_FEEDS, extra: [...EL_WORLD, ...EL_TOPICS, ...GR_FEEDS] },
+      gr:    { lang: 'el', own: GR_FEEDS.slice(0, 2), extra: [...GR_FEEDS.slice(2), ...EL_WORLD, ...EL_TOPICS, ...CY_FEEDS] },
+      world: { lang: 'el', own: EL_WORLD, extra: [...EL_TOPICS, ...GR_FEEDS, ...CY_FEEDS] },
+      gb:    { lang: 'en', own: [F('https://feeds.bbci.co.uk/news/uk/rss.xml'), F('https://www.theguardian.com/uk/rss')], extra: EN_EXTRA },
+      us:    { lang: 'en', own: [F('https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml'), F('https://feeds.npr.org/1001/rss.xml')], extra: EN_EXTRA },
+      de:    { lang: 'de', own: [F('https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml'), F('https://www.spiegel.de/schlagzeilen/index.rss')],
+               extra: [F('https://www.tagesschau.de/ausland/index~rss2.xml', 'world'), F('https://www.tagesschau.de/wirtschaft/index~rss2.xml', 'economy'),
+                       F('https://www.tagesschau.de/wissen/index~rss2.xml', 'tech')] },
+      fr:    { lang: 'fr', own: [F('https://www.france24.com/fr/rss'), F('https://www.lemonde.fr/rss/une.xml')],
+               extra: [F('https://www.lemonde.fr/international/rss_full.xml', 'world'), F('https://www.lemonde.fr/sciences/rss_full.xml', 'tech'),
+                       F('https://www.francetvinfo.fr/titres.rss'), F('https://www.france24.com/fr/europe/rss', 'world')] }
     };
-    // Έκδοση του Google News ανάλογα με τη γλώσσα της χώρας
-    const GN = {
-      el: 'hl=el&gl=GR&ceid=GR:el', en: 'hl=en-GB&gl=GB&ceid=GB:en', us: 'hl=en-US&gl=US&ceid=US:en',
-      de: 'hl=de&gl=DE&ceid=DE:de', fr: 'hl=fr&gl=FR&ceid=FR:fr'
-    };
-    const LANG = { cy: 'el', gr: 'el', world: 'el', gb: 'en', us: 'us', de: 'de', fr: 'fr' };
-    // Θέματα του Google News και η κατηγορία στην οποία ανήκουν
-    const TOPICS = [['WORLD', 'world'], ['NATION', null], ['BUSINESS', 'economy'], ['TECHNOLOGY', 'tech'],
-                    ['SCIENCE', 'tech'], ['HEALTH', 'health'], ['ENTERTAINMENT', 'culture'], ['SPORTS', 'sport']];
-    // Διεθνείς πηγές γενικού ενδιαφέροντος
-    const WORLD_FEEDS = ['https://feeds.bbci.co.uk/news/world/rss.xml', 'https://www.theguardian.com/world/rss',
-                         'https://www.aljazeera.com/xml/rss/all.xml', 'https://feeds.npr.org/1004/rss.xml'];
-    // Θέματα γενικού ενδιαφέροντος για να μην τελειώνει ποτέ η ροή
-    const GENERAL_TERMS = {
-      el: ['επιστήμη','υγεία','τεχνολογία','περιβάλλον','διάστημα','πολιτισμός','ταξίδια','εκπαίδευση','μουσική','κινηματογράφος','διατροφή','ζώα','αρχαιολογία','καιρός','ενέργεια','τέχνη','βιβλία','ανακάλυψη','ιατρική','φύση'],
-      en: ['science','health','technology','environment','space','culture','travel','education','music','film','food','animals','archaeology','weather','energy','art','books','discovery','medicine','nature'],
-      de: ['Wissenschaft','Gesundheit','Technologie','Umwelt','Raumfahrt','Kultur','Reisen','Bildung','Musik','Film','Ernährung','Tiere','Archäologie','Wetter','Energie','Kunst','Bücher','Entdeckung','Medizin','Natur'],
-      fr: ['science','santé','technologie','environnement','espace','culture','voyage','éducation','musique','cinéma','alimentation','animaux','archéologie','météo','énergie','art','livres','découverte','médecine','nature']
-    };
-    GENERAL_TERMS.us = GENERAL_TERMS.en;
-    const LOCAL_SEARCH = { cy: ['Κύπρος', 'Λευκωσία', 'Λεμεσός'], gr: ['Ελλάδα', 'Αθήνα', 'Θεσσαλονίκη'] };
 
     /* ---------- Αποθηκευμένα (αστέρι) ---------- */
     function getSavedArticles() {
@@ -527,11 +529,9 @@
     function boostQueue(article, key) {
       const country = countrySelect.value;
       if (country === 'saved' || !started) return;
-      const gn = GN[LANG[country] || 'el'];
-      const add = [];
-      TOPICS.filter(t => t[1] === key).forEach(([t, hint]) => add.push({ url: `https://news.google.com/rss/headlines/section/topic/${t}?${gn}`, hint }));
-      const strong = titleWords(article.title).map(([n]) => interest.w[n]).filter(e => e && e.n >= 2).sort((a, b) => b.n - a.n)[0];
-      if (strong) add.push({ url: searchUrl(strong.w, gn) });
+      const src = SOURCES[country];
+      if (!src) return;
+      const add = [...src.own, ...src.extra].filter(f => f.hint && f.hint === key && !fetched.has(f.url));
       if (!add.length) return;
       const urls = new Set(add.map(a => a.url));
       queue = add.concat(queue.filter(q => !urls.has(q.url)));
@@ -591,17 +591,15 @@
       });
     }
     async function fetchFeed(url) {
-      try {
-        const r = await fetchT(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`, 10000);
-        const d = await r.json();
-        if (d && d.status === 'ok' && Array.isArray(d.items) && d.items.length) return d.items;
-      } catch {}
-      // Δεύτερος δρόμος, αν ο πρώτος δεν απαντήσει
-      try {
-        const r = await fetchT(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`, 10000);
-        const items = parseXml(await r.text());
-        if (items.length) return items;
-      } catch {}
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const r = await fetchT(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`, 7000);
+          const d = await r.json();
+          if (d && d.status === 'ok' && Array.isArray(d.items)) return d.items;
+          if (!/rate|limit|retried/i.test((d && d.message) || '')) return [];
+        } catch {}
+        await new Promise(res => setTimeout(res, 1200));
+      }
       return [];
     }
     function cleanHtml(html) {
@@ -630,25 +628,15 @@
     let retryTimer = null;
     let savedList = [], savedShown = 0;
     let started = false;
+    let fetched = new Set();  // πηγές που φέραμε σε αυτόν τον γύρο
 
     function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-    function searchUrl(q, gn) { return `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:7d')}&${gn}`; }
-
     function buildQueue(country) {
-      const lang = LANG[country] || 'el';
-      const gn = GN[lang];
-      const q = [];
-      const catRank = k => (k ? (interest.c[k] || 0) : 0);
-      if (round === 0) (RSS_SOURCES[country] || []).forEach(u => q.push({ url: u }));
-      // Αυτά που αρέσουν στον χρήστη πρώτα
-      topWords(4).forEach(w => q.push({ url: searchUrl(w, gn) }));
-      const topics = [...TOPICS].sort((a, b) => catRank(b[1]) - catRank(a[1]));
-      topics.forEach(([t, hint]) => q.push({ url: `https://news.google.com/rss/headlines/section/topic/${t}?${gn}`, hint }));
-      (LOCAL_SEARCH[country] || []).forEach(w => q.push({ url: searchUrl(w, gn) }));
-      if (round === 0) WORLD_FEEDS.forEach(u => q.push({ url: u }));
-      shuffle([...GENERAL_TERMS[lang]]).forEach(w => q.push({ url: searchUrl(w, gn) }));
-      if (round > 0) (RSS_SOURCES[country] || []).forEach(u => q.push({ url: u }));
-      return q;
+      const src = SOURCES[country] || SOURCES.cy;
+      const rank = f => (f.hint ? (interest.c[f.hint] || 0) : 0);
+      // Πρώτα της χώρας, μετά οι υπόλοιπες — όσες αρέσουν στον χρήστη μπροστά
+      const extra = shuffle([...src.extra]).sort((a, b) => rank(b) - rank(a));
+      return [...src.own, ...extra];
     }
 
     function makeArticle(item, src, country) {
@@ -660,6 +648,8 @@
         if (m) { title = m[1]; source = m[2]; }
       }
       if (!title || !link) return null;
+      // Στην ελληνική έκδοση μόνο ειδήσεις γραμμένες στα ελληνικά
+      if ((SOURCES[country] || {}).lang === 'el' && !/[α-ωά-ώ]/i.test(title)) return null;
       const key = norm(title).replace(/[^a-zα-ω0-9]/g, '');
       if (seen.has(key)) return null;
       seen.add(key);
@@ -677,15 +667,12 @@
 
     async function doRefill(min, gen, country) {
       let tries = 0;
-      while (pending.length < min && tries < 10) {
+      while (pending.length < min && tries < 20) {
         if (gen !== generation) return;
-        if (!queue.length) {
-          if (round > 0 && newInRound === 0) { exhausted = true; return; }
-          round++; newInRound = 0;
-          queue = buildQueue(country);
-        }
+        if (!queue.length) { exhausted = true; return; }
         tries++;
         const batch = queue.splice(0, 2);
+        batch.forEach(b => fetched.add(b.url));
         const results = await Promise.all(batch.map(s => fetchFeed(s.url).then(items => ({ s, items }))));
         if (gen !== generation) return;
         let fresh = [];
@@ -733,7 +720,7 @@
         }
         if (pending.length < BATCH && !exhausted) {
           loader.style.display = 'block';
-          await refill(BATCH);
+          await refill(BATCH * 2);
         }
         if (gen !== generation) return;
         loader.style.display = 'none';
@@ -742,7 +729,7 @@
           renderCards(pickBatch());
           if (first) statusMsg.textContent = `Ειδήσεις: ${countrySelect.options[countrySelect.selectedIndex].text} — Πατήστε σε μία για σύνοψη. Κατεβείτε για περισσότερες.`;
           // Ετοιμάζουμε από πριν τις επόμενες, να μην περιμένει ο χρήστης
-          if (!exhausted) refill(BATCH * 2);
+          if (!exhausted) refill(BATCH * 4);
         } else if (newsContainer.children.length === 0) {
           statusMsg.textContent = 'Δεν βρέθηκαν ειδήσεις αυτή τη στιγμή. Ελέγξτε τη σύνδεση στο διαδίκτυο.';
           scheduleRetry();
@@ -760,7 +747,8 @@
       if (retryTimer) return;
       retryTimer = setTimeout(() => {
         retryTimer = null;
-        exhausted = false; queue = []; newInRound = 1;
+        exhausted = false; round++; newInRound = 0;
+        fetched = new Set(); queue = buildQueue(countrySelect.value);
         loader.textContent = '⏳ Φέρνω κι άλλες ειδήσεις…';
         showMore();
       }, 4 * 60 * 1000);
@@ -827,7 +815,7 @@
       newsContainer.innerHTML = '';
       loader.style.display = 'none';
       loader.textContent = '⏳ Φέρνω κι άλλες ειδήσεις…';
-      queue = []; pending = []; seen = new Set();
+      queue = []; pending = []; seen = new Set(); fetched = new Set();
       round = 0; newInRound = 0; exhausted = false; refillPromise = null; busy = false;
       showInterests();
       const country = countrySelect.value;
