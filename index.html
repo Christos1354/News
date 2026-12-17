@@ -730,6 +730,11 @@
           if (first) statusMsg.textContent = `Ειδήσεις: ${countrySelect.options[countrySelect.selectedIndex].text} — Πατήστε σε μία για σύνοψη. Κατεβείτε για περισσότερες.`;
           // Ετοιμάζουμε από πριν τις επόμενες, να μην περιμένει ο χρήστης
           if (!exhausted) refill(BATCH * 4);
+          else if (!pending.length) {
+            loader.textContent = '👏 Διαβάσατε όλες τις ειδήσεις της στιγμής. Σε λίγα λεπτά θα φέρω νεότερες…';
+            loader.style.display = 'block';
+            scheduleRetry();
+          }
         } else if (newsContainer.children.length === 0) {
           statusMsg.textContent = 'Δεν βρέθηκαν ειδήσεις αυτή τη στιγμή. Ελέγξτε τη σύνδεση στο διαδίκτυο.';
           scheduleRetry();
@@ -757,7 +762,14 @@
       const r = sentinel.getBoundingClientRect();
       if (r.top < window.innerHeight + 1400) {
         if (countrySelect.value === 'saved' && savedShown >= savedList.length) return;
-        if (exhausted && !pending.length) return;
+        if (exhausted && !pending.length) {
+          if (newsContainer.children.length && !refillPromise) {
+            loader.textContent = '👏 Διαβάσατε όλες τις ειδήσεις της στιγμής. Σε λίγα λεπτά θα φέρω νεότερες…';
+            loader.style.display = 'block';
+            scheduleRetry();
+          }
+          return;
+        }
         showMore();
       }
     }
