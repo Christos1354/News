@@ -29,7 +29,7 @@
     * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: var(--bg);
+      background: linear-gradient(180deg, #e0f2fe 0%, #fdf4ff 45%, #fefce8 100%) fixed;
       color: var(--text);
       max-width: 780px;
       margin: 0 auto;
@@ -43,7 +43,13 @@
       align-items: center;
       text-align: center;
       margin-bottom: 1.4rem;
+      background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 50%, #db2777 100%);
+      border-radius: 20px;
+      padding: 20px 14px 18px;
+      box-shadow: 0 8px 22px rgba(30, 58, 138, 0.25);
     }
+    header h1 { color: #ffffff !important; }
+    header .subtitle { color: #e0f2fe !important; }
     .app-logo {
       width: 70px;
       height: 70px;
@@ -115,29 +121,37 @@
 
     /* Κάρτες Ειδήσεων */
     .news-item {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-left: 6px solid var(--accent);
-      border-radius: 14px;
-      padding: 18px 16px;
-      margin-bottom: 14px;
+      --c: #0284c7; --tint: #f0f9ff;
+      background: color-mix(in srgb, var(--c) 12%, white);
+      border: 1px solid color-mix(in srgb, var(--c) 30%, white);
+      border-left: 7px solid var(--c);
+      border-radius: 16px;
+      padding: 0;
+      margin-bottom: 16px;
       cursor: pointer;
-      transition: all 0.2s ease;
-      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.03);
+      overflow: hidden;
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+      box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 18%, transparent);
     }
-    .news-item:hover {
-      background: var(--hover);
+    .news-item:active { transform: scale(0.99); }
+    .news-item.open { box-shadow: 0 8px 24px color-mix(in srgb, var(--c) 30%, transparent); }
+    .news-item.cat-sport    { --c: #059669; --tint: #ecfdf5; }
+    .news-item.cat-economy  { --c: #d97706; --tint: #fffbeb; }
+    .news-item.cat-politics { --c: #7c3aed; --tint: #f5f3ff; }
+    .news-item.cat-justice  { --c: #dc2626; --tint: #fef2f2; }
+    .news-item.cat-world    { --c: #2563eb; --tint: #eff6ff; }
+    .news-item.cat-tech     { --c: #0891b2; --tint: #ecfeff; }
+    .news-item.cat-health   { --c: #db2777; --tint: #fdf2f8; }
+    .news-item.cat-culture  { --c: #ea580c; --tint: #fff7ed; }
+    .news-item.cat-general  { --c: #0284c7; --tint: #f0f9ff; }
+    .news-thumb {
+      display: block;
+      width: 100%;
+      height: 190px;
+      object-fit: cover;
+      background: color-mix(in srgb, var(--c) 15%, white);
     }
-    .news-item.open {
-      background: #ffffff;
-      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.1);
-    }
-
-    .news-item.cat-sport { border-left-color: #10b981; }
-    .news-item.cat-economy { border-left-color: #f59e0b; }
-    .news-item.cat-politics { border-left-color: #8b5cf6; }
-    .news-item.cat-justice { border-left-color: #ef4444; }
-    .news-item.cat-world { border-left-color: #3b82f6; }
+    .news-body { padding: 16px 14px; }
 
     .news-header {
       display: flex;
@@ -150,7 +164,8 @@
       width: 52px;
       height: 52px;
       min-width: 52px;
-      background: #f1f5f9;
+      background: color-mix(in srgb, var(--c) 18%, white);
+      border: 2px solid color-mix(in srgb, var(--c) 40%, white);
       border-radius: 12px;
       display: flex;
       align-items: center;
@@ -162,12 +177,14 @@
       flex: 1;
     }
     .news-category-tag {
+      display: inline-block;
       font-size: 0.85rem;
       font-weight: 700;
-      letter-spacing: 0.02em;
-      color: var(--muted);
-      margin-bottom: 5px;
-      display: block;
+      color: #ffffff;
+      background: var(--c);
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 6px;
     }
     .news-title {
       font-weight: 600;
@@ -210,7 +227,7 @@
       display: none;
       margin-top: 18px;
       padding-top: 18px;
-      border-top: 1px solid #e2e8f0;
+      border-top: 2px dashed color-mix(in srgb, var(--c) 35%, white);
       cursor: default;
     }
     .news-item.open .news-details {
@@ -240,8 +257,8 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: #e0f2fe;
-      color: var(--primary);
+      background: var(--c);
+      color: #ffffff;
       padding: 11px 18px;
       border-radius: 10px;
       text-decoration: none;
@@ -249,7 +266,7 @@
       font-size: 1.02rem;
       transition: background 0.2s;
     }
-    .read-more:hover { background: #bae6fd; }
+    .read-more:hover { filter: brightness(1.1); }
 
     .news-item.cat-tech { border-left-color: #06b6d4; }
     .news-item.cat-health { border-left-color: #ec4899; }
@@ -338,7 +355,7 @@
   <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
   <script>
-    /* ===== Παγκόσμιος Παλμός — έκδοση 17-12-2026 β' =====
+    /* ===== Παγκόσμιος Παλμός — έκδοση 17-12-2026 γ' (χρώματα & φωτογραφίες) =====
        • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
        • Ειδήσεις από όλο τον κόσμο, στη γλώσσα της κάθε έκδοσης.
        • Μαθαίνει τι ανοίγει ο κάθε χρήστης και του δείχνει πρώτα τέτοια θέματα.
@@ -654,10 +671,11 @@
       if (seen.has(key)) return null;
       seen.add(key);
       let img = item.thumbnail || (item.enclosure && item.enclosure.link) || '';
-      if (!img && item.description) {
-        const match = item.description.match(/<img[^>]+src=["']([^"']+)["']/i);
+      if (!img) {
+        const match = ((item.description || '') + ' ' + (item.content || '')).match(/<img[^>]+src=["']([^"']+)["']/i);
         if (match) img = match[1];
       }
+      if (img && !/^https?:/.test(img)) img = '';
       let summary = cleanHtml(item.description || item.content);
       // Το Google News επαναλαμβάνει μόνο τον τίτλο — δεν είναι σύνοψη
       if (source && norm(summary).startsWith(norm(title).slice(0, 25))) summary = '';
@@ -790,6 +808,8 @@
         card.className = `news-item ${cat.class}`;
         const saved = isArticleSaved(article.link);
         card.innerHTML = `
+          ${article.image ? `<img class="news-thumb" src="${esc(article.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+          <div class="news-body">
           <div class="news-header">
             <div class="news-badge-box">${cat.icon}</div>
             <div class="news-meta-info">
@@ -801,11 +821,11 @@
             <span class="chevron">▼</span>
           </div>
           <div class="news-details">
-            ${article.image ? `<img src="${esc(article.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
             <p class="news-summary">${esc(article.summary) || 'Η πηγή δεν δίνει σύνοψη — πατήστε το κουμπί για να το διαβάσετε ολόκληρο.'}</p>
             <div class="details-actions">
               <a class="read-more" href="${esc(article.link)}" target="_blank" rel="noopener noreferrer">Περισσότερες πληροφορίες στην πηγή ↗</a>
             </div>
+          </div>
           </div>`;
         const favBtn = card.querySelector('.fav-btn');
         favBtn.addEventListener('click', e => { e.stopPropagation(); toggleSaveArticle(article, favBtn, card); });
