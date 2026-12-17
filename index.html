@@ -164,8 +164,7 @@
     .news-category-tag {
       font-size: 0.85rem;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.02em;
       color: var(--muted);
       margin-bottom: 5px;
       display: block;
@@ -252,25 +251,28 @@
     }
     .read-more:hover { background: #bae6fd; }
 
-    .load-more-container {
-      text-align: center;
-      margin-top: 2rem;
-      display: none;
+    .news-item.cat-tech { border-left-color: #06b6d4; }
+    .news-item.cat-health { border-left-color: #ec4899; }
+    .news-item.cat-culture { border-left-color: #f97316; }
+    .news-source { display: block; font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
+    .interests-bar {
+      display: none; background: #fef9c3; border: 1px solid #fde68a; border-radius: 12px;
+      padding: 10px 14px; margin-bottom: 1rem; font-size: 1rem;
+      align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
     }
-    .btn-load {
-      background: white;
-      color: var(--primary);
-      border: 2px solid var(--accent);
-      padding: 12px 28px;
-      font-size: 1.08rem;
-      font-weight: 600;
-      cursor: pointer;
-      border-radius: 12px;
-      transition: background 0.2s, color 0.2s;
+    .interests-bar button {
+      background: white; border: 1px solid #fcd34d; border-radius: 10px;
+      padding: 6px 12px; font-size: 0.95rem; cursor: pointer;
     }
-    .btn-load:hover {
-      background: var(--accent);
-      color: white;
+    .loader {
+      text-align: center; color: var(--primary); font-size: 1.1rem; font-weight: 600;
+      padding: 1.4rem 0; display: none;
+    }
+    #sentinel { height: 1px; }
+    .to-top {
+      position: fixed; right: 16px; bottom: 22px; width: 58px; height: 58px; border-radius: 50%;
+      border: none; background: var(--primary); color: white; font-size: 1.7rem;
+      box-shadow: 0 6px 16px rgba(30, 58, 138, 0.35); cursor: pointer; display: none; z-index: 50;
     }
   </style>
 </head>
@@ -313,12 +315,15 @@
     <div id="google_translate_element"></div>
   </div>
 
+  <div id="interestsBar" class="interests-bar">
+    <span id="interestsText"></span>
+    <button type="button" id="resetInterests">Ξεκίνα από την αρχή</button>
+  </div>
   <div id="statusMsg" class="status">Αυτόματος εντοπισμός τοποθεσίας & φόρτωση...</div>
   <div id="newsContainer"></div>
-  
-  <div class="load-more-container" id="loadMoreContainer">
-    <button id="loadMoreBtn" class="btn-load">Δείτε περισσότερα άρθρα (+15) ↓</button>
-  </div>
+  <div id="loader" class="loader">⏳ Φέρνω κι άλλες ειδήσεις…</div>
+  <div id="sentinel"></div>
+  <button type="button" id="toTop" class="to-top" title="Επιστροφή επάνω">⬆</button>
 
   <!-- Google Translate -->
   <script type="text/javascript">
@@ -333,14 +338,24 @@
   <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
   <script>
+    /* ===== Παγκόσμιος Παλμός — έκδοση 17-12-2026 =====
+       • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
+       • Ειδήσεις από όλο τον κόσμο (Google News κατά θέμα, BBC, Guardian κ.ά.).
+       • Μαθαίνει τι ανοίγει ο κάθε χρήστης και του δείχνει πρώτα τέτοια θέματα.
+         Όλα κρατιούνται μόνο στη δική του συσκευή. */
     const countrySelect = document.getElementById('countrySelect');
     const savedOption = document.getElementById('savedOption');
     const newsContainer = document.getElementById('newsContainer');
     const statusMsg = document.getElementById('statusMsg');
-    const loadMoreContainer = document.getElementById('loadMoreContainer');
-    const loadMoreBtn = document.getElementById('loadMoreBtn');
+    const loader = document.getElementById('loader');
+    const sentinel = document.getElementById('sentinel');
+    const toTop = document.getElementById('toTop');
+    const interestsBar = document.getElementById('interestsBar');
+    const interestsText = document.getElementById('interestsText');
 
     const STORAGE_KEY = 'pagkosmios_palmos_saved';
+    const INTEREST_KEY = 'pagkosmios_palmos_interest';
+    const BATCH = 10;
 
     const RSS_SOURCES = {
       cy: ['https://www.philenews.com/feed/', 'https://www.sigmalive.com/rss'],
@@ -351,32 +366,41 @@
       de: ['https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml'],
       fr: ['https://www.france24.com/fr/rss']
     };
+    // Έκδοση του Google News ανάλογα με τη γλώσσα της χώρας
+    const GN = {
+      el: 'hl=el&gl=GR&ceid=GR:el', en: 'hl=en-GB&gl=GB&ceid=GB:en', us: 'hl=en-US&gl=US&ceid=US:en',
+      de: 'hl=de&gl=DE&ceid=DE:de', fr: 'hl=fr&gl=FR&ceid=FR:fr'
+    };
+    const LANG = { cy: 'el', gr: 'el', world: 'el', gb: 'en', us: 'us', de: 'de', fr: 'fr' };
+    // Θέματα του Google News και η κατηγορία στην οποία ανήκουν
+    const TOPICS = [['WORLD', 'world'], ['NATION', null], ['BUSINESS', 'economy'], ['TECHNOLOGY', 'tech'],
+                    ['SCIENCE', 'tech'], ['HEALTH', 'health'], ['ENTERTAINMENT', 'culture'], ['SPORTS', 'sport']];
+    // Διεθνείς πηγές γενικού ενδιαφέροντος
+    const WORLD_FEEDS = ['https://feeds.bbci.co.uk/news/world/rss.xml', 'https://www.theguardian.com/world/rss',
+                         'https://www.aljazeera.com/xml/rss/all.xml', 'https://feeds.npr.org/1004/rss.xml'];
+    // Θέματα γενικού ενδιαφέροντος για να μην τελειώνει ποτέ η ροή
+    const GENERAL_TERMS = {
+      el: ['επιστήμη','υγεία','τεχνολογία','περιβάλλον','διάστημα','πολιτισμός','ταξίδια','εκπαίδευση','μουσική','κινηματογράφος','διατροφή','ζώα','αρχαιολογία','καιρός','ενέργεια','τέχνη','βιβλία','ανακάλυψη','ιατρική','φύση'],
+      en: ['science','health','technology','environment','space','culture','travel','education','music','film','food','animals','archaeology','weather','energy','art','books','discovery','medicine','nature'],
+      de: ['Wissenschaft','Gesundheit','Technologie','Umwelt','Raumfahrt','Kultur','Reisen','Bildung','Musik','Film','Ernährung','Tiere','Archäologie','Wetter','Energie','Kunst','Bücher','Entdeckung','Medizin','Natur'],
+      fr: ['science','santé','technologie','environnement','espace','culture','voyage','éducation','musique','cinéma','alimentation','animaux','archéologie','météo','énergie','art','livres','découverte','médecine','nature']
+    };
+    GENERAL_TERMS.us = GENERAL_TERMS.en;
+    const LOCAL_SEARCH = { cy: ['Κύπρος', 'Λευκωσία', 'Λεμεσός'], gr: ['Ελλάδα', 'Αθήνα', 'Θεσσαλονίκη'] };
 
-    let allArticlesData = [];
-    let displayedCount = 0;
-    const batchSize = 15;
-
+    /* ---------- Αποθηκευμένα (αστέρι) ---------- */
     function getSavedArticles() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-      } catch {
-        return [];
-      }
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch { return []; }
     }
-
     function updateSavedCounter() {
-      const count = getSavedArticles().length;
-      savedOption.textContent = `⭐ Αποθηκευμένα (${count})`;
+      savedOption.textContent = `⭐ Αποθηκευμένα (${getSavedArticles().length})`;
     }
-
     function isArticleSaved(link) {
       return getSavedArticles().some(item => item.link === link);
     }
-
     function toggleSaveArticle(article, btnElement, cardElement) {
       let saved = getSavedArticles();
       const index = saved.findIndex(item => item.link === article.link);
-
       if (index > -1) {
         saved.splice(index, 1);
         btnElement.classList.remove('saved');
@@ -384,30 +408,29 @@
         btnElement.title = 'Αποθήκευση άρθρου';
         if (countrySelect.value === 'saved') {
           cardElement.remove();
-          if (saved.length === 0) {
-            statusMsg.textContent = 'Δεν έχετε αποθηκευμένα άρθρα ακόμη.';
-          }
+          if (saved.length === 0) statusMsg.textContent = 'Δεν έχετε αποθηκευμένα άρθρα ακόμη.';
         }
       } else {
         saved.unshift(article);
         btnElement.classList.add('saved');
         btnElement.textContent = '★';
         btnElement.title = 'Αφαίρεση από τα αποθηκευμένα';
+        learnFrom(article, 2);
       }
-
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch {}
       updateSavedCounter();
     }
 
-    /* ===== Κατάταξη ειδήσεων — έκδοση 15-11-2026 08:50 =====
-       Οι λέξεις συγκρίνονται ολόκληρες από την αρχή τους και χωρίς τόνους,
-       ώστε π.χ. το «εβδομάδες» να μη θεωρείται «ομάδες». */
+    /* ---------- Κατάταξη ειδήσεων ---------- */
     const CATS = {
       sport:   { icon: '⚽', name: 'Αθλητικά', class: 'cat-sport' },
       economy: { icon: '💼', name: 'Οικονομία', class: 'cat-economy' },
       politics:{ icon: '🏛️', name: 'Πολιτική', class: 'cat-politics' },
       justice: { icon: '⚖️', name: 'Κοινωνία & Δικαιοσύνη', class: 'cat-justice' },
       world:   { icon: '🌍', name: 'Διεθνή', class: 'cat-world' },
+      health:  { icon: '🩺', name: 'Υγεία', class: 'cat-health' },
+      tech:    { icon: '🔬', name: 'Επιστήμη & Τεχνολογία', class: 'cat-tech' },
+      culture: { icon: '🎭', name: 'Πολιτισμός & Ψυχαγωγία', class: 'cat-culture' },
       general: { icon: '📰', name: 'Επικαιρότητα', class: 'cat-general' }
     };
     // p: η λέξη αρχίζει έτσι · x: η λέξη είναι ακριβώς αυτή
@@ -419,9 +442,14 @@
       politics:{ p: ['κυβερνησ','υπουργ','βουλ','πολιτικ','εκλογ','κομμα','προεδρ','πρωθυπουργ','δημαρχ','νομοσχεδι','ψηφισ','κοινοβουλ','αντιπολιτευσ','government','election','minister','parliament','president','regierung','bundestag','gouvernement'],
                  x: ['δησυ','ακελ','δηκο','ελαμ','εδεκ','νδ','πασοκ','συριζα','κκε'] },
       justice: { p: ['αστυνομ','δικαστ','εγκλημ','συλληψ','συνελαβ','συνεληφθ','φονο','φονικ','δολοφον','ληστ','κλοπ','διαρρηξ','ναρκωτικ','επιθεσ','βιασμ','τροχαι','δυστυχημ','πυρκαγι','φωτια','καταδικ','φυλακ','κακοποι','παρενοχλ','πυροβολ','μαχαιρ','απατ','εξαφανισ','ανακριτ','εισαγγελ','κατηγορουμεν','police','court','murder','arrest','crime','polizei','gericht','tribunal'],
-                 x: ['δικη'] }
+                 x: ['δικη'] },
+      health:  { p: ['υγει','νοσοκομ','γιατρ','ιατρικ','ασθεν','εμβολι','καρκιν','διατροφ','φαρμακ','health','hospital','vaccine','cancer','gesundheit','santé','sante'],
+                 x: ['γεσυ'] },
+      tech:    { p: ['τεχνολογ','επιστημ','διαστημ','πλανητ','τεχνητη νοημοσυνη','ρομποτ','αστρονομ','science','scien','technolog','robot','wissenschaft','technik'],
+                 x: ['ai','nasa','spacex'] },
+      culture: { p: ['πολιτισμ','θεατρ','ταινι','κινηματογραφ','μουσικ','συναυλ','τραγουδ','φεστιβαλ','μουσει','festival','movie','music','museum','kultur'],
+                 x: ['film','cinema','kino'] }
     };
-    // Ξένες χώρες και πρόσωπα: δείχνουν διεθνή είδηση
     const FOREIGN = { p: ['γαλλι','γερμανι','βρετανι','ιταλι','ισπανι','ρωσι','ουκρανι','ισραηλ','γαζα','ιραν','λιβαν','συρια','κινα','κινεζ','ιαπωνι','ινδια','αμερικ','ουασιγκτον','ουασινγκτον','λονδιν','παρισι','βερολιν','μοσχα','κιεβ','πεκιν','τραμπ','πουτιν','ζελενσκι','νετανιαχου','μακρον','μερτσ','σταρμερ','χαμασ','χεζμπολα','βενεζουελ','αιγυπτ','σαουδ','πακισταν','αφγανισταν','κορεα','αυστραλι','καναδα','μεξικ','βραζιλι','αργεντιν','πολωνι','ουγγαρι','σουδαν','υεμεν','ιρακ','λευκο οικο'],
                       x: ['ηπα','νατο','οηε','πενταγωνο','κρεμλινο','βατικανο'] };
     const LOCAL = {
@@ -429,7 +457,10 @@
       gr: { p: ['ελλαδ','ελλην','αθην','θεσσαλονικ','πειραι','πατρα','κρητ','ηρακλει','αττικ','μητσοτακ','μαξιμου'], x: [] }
     };
     function norm(t) {
-      return (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ς/g, 'σ');
+      return (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ');
+    }
+    function wordsOf(t) {
+      return t.split(/[^a-zα-ω0-9ϊϋàâçéèêëîïôûùüÿœäöß]+/).filter(Boolean);
     }
     function hits(text, words, keys) {
       for (const k of keys.p) {
@@ -439,186 +470,392 @@
       return keys.x.some(k => words.includes(k));
     }
     function topicOf(text) {
-      const t = norm(text), words = t.split(/[^a-zα-ω0-9ϊϋ]+/).filter(Boolean);
-      for (const c of ['sport', 'justice', 'economy', 'politics']) if (hits(t, words, KEYS[c])) return c;
+      const t = norm(text), words = wordsOf(t);
+      for (const c of ['sport', 'justice', 'economy', 'politics', 'health', 'tech', 'culture']) if (hits(t, words, KEYS[c])) return c;
       return null;
     }
-    function categorizeNews(title, feedCats, country) {
+    function categorizeKey(title, feedCats, country, hint) {
+      if (hint) return hint;
       const tags = norm((feedCats || []).join(' | '));
-      // 1) Η κατηγορία που δίνει η ίδια η εφημερίδα μετρά πρώτη
       let cat = topicOf(tags);
       const tagWorld = /διεθν|κοσμο|world|international|ausland|monde/.test(tags);
-      // 2) Αλλιώς, οι λέξεις του τίτλου
       if (!cat) cat = topicOf(title);
-      // 3) Διεθνές ή τοπικό (μόνο για Κύπρο και Ελλάδα)
       if (LOCAL[country] && cat !== 'sport') {
-        const t = norm(title), words = t.split(/[^a-zα-ω0-9ϊϋ]+/).filter(Boolean);
+        const t = norm(title), words = wordsOf(t);
         const local = hits(t, words, LOCAL[country]);
-        const foreign = tagWorld || hits(t, words, FOREIGN) ;
+        const foreign = tagWorld || hits(t, words, FOREIGN);
         if (foreign && !local) cat = 'world';
       } else if (!cat && tagWorld) cat = 'world';
-      return CATS[cat || 'general'];
+      return cat || 'general';
+    }
+
+    /* ---------- Τι αρέσει στον χρήστη (μόνο στη συσκευή του) ---------- */
+    const STOP = new Set(['μετα','αλλα','οπωσ','ειναι','εχουν','σημερα','αυριο','χθεσ','πρωτη','πρωτο','οταν','ακομα','ακομη','μεγαλη','μεγαλο','ειπε','δηλωσε','βιντεο','φωτογραφιεσ','δειτε','αυτοσ','αυτη','αυτο','οποιοσ','ημερα','χρονια','χρονο','ολεσ','ολουσ','μεσω','παρα','εναντι','σχεδον','μπορει','πρεπει','γινεται','εγινε','ειχε','εχει','ποιοσ','ποια','ποιο','γιατι','μεσα','πανω','κατω','νεων','νεεσ','after','with','from','about','their','there','which','would','could','says','said','over','into','video','watch','what','when','where','these','those','will','have','been','more','than','news','update','updates','first','years','today','über','nach','gegen','beim','wird','werden','dans','pour','avec','sans','selon','après','contre','leur','sont','apres']);
+    function getInterest() {
+      try { const i = JSON.parse(localStorage.getItem(INTEREST_KEY)); if (i && i.c && i.w) return i; } catch {}
+      return { c: {}, w: {} };
+    }
+    let interest = getInterest();
+    function titleWords(title) {
+      const orig = (title || '').toLowerCase().split(/[\s,.:;!?«»"'“”‘’()\[\]\/|–—-]+/).filter(Boolean);
+      const out = [];
+      for (const o of orig) {
+        const n = norm(o);
+        if (n.length >= 5 && !STOP.has(n) && !/^\d+$/.test(n)) out.push([n, o]);
+      }
+      return out;
+    }
+    function learnFrom(article, weight) {
+      if (!article) return;
+      const key = article.catKey || keyFromClass(article.category);
+      if (key && key !== 'general') interest.c[key] = (interest.c[key] || 0) + weight;
+      for (const [n, o] of titleWords(article.title)) {
+        const e = interest.w[n] || { n: 0, w: o };
+        e.n += weight; e.w = o; interest.w[n] = e;
+      }
+      // κρατάμε μόνο τις 80 πιο συχνές λέξεις
+      const entries = Object.entries(interest.w);
+      if (entries.length > 80) {
+        entries.sort((a, b) => b[1].n - a[1].n);
+        interest.w = Object.fromEntries(entries.slice(0, 80));
+      }
+      try { localStorage.setItem(INTEREST_KEY, JSON.stringify(interest)); } catch {}
+      showInterests();
+      boostQueue(article, key);
+    }
+    // Μόλις ο χρήστης δείξει ενδιαφέρον, φέρνουμε πρώτα τέτοιες ειδήσεις
+    function boostQueue(article, key) {
+      const country = countrySelect.value;
+      if (country === 'saved' || !started) return;
+      const gn = GN[LANG[country] || 'el'];
+      const add = [];
+      TOPICS.filter(t => t[1] === key).forEach(([t, hint]) => add.push({ url: `https://news.google.com/rss/headlines/section/topic/${t}?${gn}`, hint }));
+      const strong = titleWords(article.title).map(([n]) => interest.w[n]).filter(e => e && e.n >= 2).sort((a, b) => b.n - a.n)[0];
+      if (strong) add.push({ url: searchUrl(strong.w, gn) });
+      if (!add.length) return;
+      const urls = new Set(add.map(a => a.url));
+      queue = add.concat(queue.filter(q => !urls.has(q.url)));
+      // και ξαναβάζουμε μπροστά όσες έτοιμες ταιριάζουν
+      pending.sort((a, b) => scoreOf(b) - scoreOf(a));
+    }
+    function keyFromClass(cat) {
+      if (!cat || !cat.class) return 'general';
+      return cat.class.replace('cat-', '');
+    }
+    function topCats(n) {
+      return Object.entries(interest.c).sort((a, b) => b[1] - a[1]).slice(0, n).map(e => e[0]).filter(k => CATS[k]);
+    }
+    function topWords(n) {
+      return Object.values(interest.w).filter(e => e.n >= 2).sort((a, b) => b.n - a.n).slice(0, n).map(e => e.w);
+    }
+    function showInterests() {
+      const cats = topCats(3);
+      if (!cats.length || countrySelect.value === 'saved') { interestsBar.style.display = 'none'; return; }
+      interestsText.textContent = '🎯 Σου δείχνω πρώτα: ' + cats.map(k => CATS[k].icon + ' ' + CATS[k].name).join(' · ');
+      interestsBar.style.display = 'flex';
+    }
+    document.getElementById('resetInterests').addEventListener('click', () => {
+      interest = { c: {}, w: {} };
+      try { localStorage.removeItem(INTEREST_KEY); } catch {}
+      showInterests();
+    });
+    function scoreOf(a) {
+      let s = 0;
+      const total = Object.values(interest.c).reduce((x, y) => x + y, 0);
+      if (total) s += (interest.c[a.catKey] || 0) / total * 3;
+      let h = 0;
+      for (const [n] of titleWords(a.title)) if (interest.w[n]) h += Math.min(interest.w[n].n, 3);
+      return s + Math.min(h, 6) * 0.4;
+    }
+
+    /* ---------- Φόρτωση πηγών ---------- */
+    function fetchT(url, ms) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), ms);
+      return fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(timer));
+    }
+    function parseXml(xmlText) {
+      const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+      const nodes = [...doc.querySelectorAll('item, entry')];
+      const txt = (el, sel) => { const x = el.getElementsByTagName(sel)[0]; return x ? x.textContent : ''; };
+      return nodes.map(el => {
+        const linkEl = el.getElementsByTagName('link')[0];
+        const media = el.getElementsByTagName('media:content')[0] || el.getElementsByTagName('media:thumbnail')[0] || el.getElementsByTagName('enclosure')[0];
+        return {
+          title: txt(el, 'title'),
+          link: linkEl ? (linkEl.getAttribute('href') || linkEl.textContent) : '',
+          description: txt(el, 'description') || txt(el, 'summary') || txt(el, 'content'),
+          categories: [...el.getElementsByTagName('category')].map(c => c.textContent || c.getAttribute('term') || ''),
+          thumbnail: media ? media.getAttribute('url') || '' : ''
+        };
+      });
+    }
+    async function fetchFeed(url) {
+      try {
+        const r = await fetchT(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`, 10000);
+        const d = await r.json();
+        if (d && d.status === 'ok' && Array.isArray(d.items) && d.items.length) return d.items;
+      } catch {}
+      // Δεύτερος δρόμος, αν ο πρώτος δεν απαντήσει
+      try {
+        const r = await fetchT(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`, 10000);
+        const items = parseXml(await r.text());
+        if (items.length) return items;
+      } catch {}
+      return [];
+    }
+    function cleanHtml(html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html || '';
+      const text = (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+      return text.length > 380 ? text.substring(0, 377) + '...' : text;
+    }
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function decode(s) {
+      const t = document.createElement('textarea'); t.innerHTML = s || ''; return t.value;
+    }
+
+    /* ---------- Ατέλειωτη ροή ---------- */
+    let generation = 0;      // αλλάζει όταν αλλάζει η χώρα
+    let queue = [];          // πηγές που δεν έχουμε φέρει ακόμη
+    let pending = [];        // ειδήσεις έτοιμες, όχι ακόμη στην οθόνη
+    let seen = new Set();    // τίτλοι που έχουμε ήδη
+    let round = 0;
+    let newInRound = 0;
+    let refillPromise = null;
+    let busy = false;
+    let exhausted = false;
+    let retryTimer = null;
+    let savedList = [], savedShown = 0;
+    let started = false;
+
+    function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+    function searchUrl(q, gn) { return `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:7d')}&${gn}`; }
+
+    function buildQueue(country) {
+      const lang = LANG[country] || 'el';
+      const gn = GN[lang];
+      const q = [];
+      const catRank = k => (k ? (interest.c[k] || 0) : 0);
+      if (round === 0) (RSS_SOURCES[country] || []).forEach(u => q.push({ url: u }));
+      // Αυτά που αρέσουν στον χρήστη πρώτα
+      topWords(4).forEach(w => q.push({ url: searchUrl(w, gn) }));
+      const topics = [...TOPICS].sort((a, b) => catRank(b[1]) - catRank(a[1]));
+      topics.forEach(([t, hint]) => q.push({ url: `https://news.google.com/rss/headlines/section/topic/${t}?${gn}`, hint }));
+      (LOCAL_SEARCH[country] || []).forEach(w => q.push({ url: searchUrl(w, gn) }));
+      if (round === 0) WORLD_FEEDS.forEach(u => q.push({ url: u }));
+      shuffle([...GENERAL_TERMS[lang]]).forEach(w => q.push({ url: searchUrl(w, gn) }));
+      if (round > 0) (RSS_SOURCES[country] || []).forEach(u => q.push({ url: u }));
+      return q;
+    }
+
+    function makeArticle(item, src, country) {
+      let title = decode((item.title || '').trim());
+      let source = '';
+      const link = item.link || '';
+      if (/news\.google\./.test(link) || /news\.google\./.test(src.url)) {
+        const m = title.match(/^(.*\S)\s+[-–]\s+([^-–]{2,60})$/);
+        if (m) { title = m[1]; source = m[2]; }
+      }
+      if (!title || !link) return null;
+      const key = norm(title).replace(/[^a-zα-ω0-9]/g, '');
+      if (seen.has(key)) return null;
+      seen.add(key);
+      let img = item.thumbnail || (item.enclosure && item.enclosure.link) || '';
+      if (!img && item.description) {
+        const match = item.description.match(/<img[^>]+src=["']([^"']+)["']/i);
+        if (match) img = match[1];
+      }
+      let summary = cleanHtml(item.description || item.content);
+      // Το Google News επαναλαμβάνει μόνο τον τίτλο — δεν είναι σύνοψη
+      if (source && norm(summary).startsWith(norm(title).slice(0, 25))) summary = '';
+      const catKey = categorizeKey(title, item.categories, country, src.hint);
+      return { title, summary, image: img, link, source, catKey, category: CATS[catKey] };
+    }
+
+    async function doRefill(min, gen, country) {
+      let tries = 0;
+      while (pending.length < min && tries < 10) {
+        if (gen !== generation) return;
+        if (!queue.length) {
+          if (round > 0 && newInRound === 0) { exhausted = true; return; }
+          round++; newInRound = 0;
+          queue = buildQueue(country);
+        }
+        tries++;
+        const batch = queue.splice(0, 2);
+        const results = await Promise.all(batch.map(s => fetchFeed(s.url).then(items => ({ s, items }))));
+        if (gen !== generation) return;
+        let fresh = [];
+        results.forEach(({ s, items }) => items.forEach(it => { const a = makeArticle(it, s, country); if (a) fresh.push(a); }));
+        // Στην πρώτη φόρτωση χώρας: πρώτα τα τοπικά, μετά τα διεθνή
+        if (round === 0 && LOCAL[country]) fresh = fresh.filter(a => a.catKey !== 'world').concat(fresh.filter(a => a.catKey === 'world'));
+        newInRound += fresh.length;
+        pending.push(...fresh);
+        if (fresh.length) exhausted = false;
+      }
+    }
+    function refill(min) {
+      if (!refillPromise) {
+        const gen = generation, country = countrySelect.value;
+        refillPromise = doRefill(min, gen, country).finally(() => { refillPromise = null; });
+      }
+      return refillPromise;
+    }
+
+    // Διαλέγει τις επόμενες 10: οι περισσότερες ταιριάζουν με τα ενδιαφέροντα,
+    // κάθε τρίτη είναι η πιο πρόσφατη, για ποικιλία.
+    function pickBatch() {
+      const out = [];
+      while (out.length < BATCH && pending.length) {
+        let idx = 0;
+        if (out.length % 3 !== 2) {
+          let best = -1;
+          pending.forEach((a, i) => { const s = scoreOf(a); if (s > best) { best = s; idx = i; } });
+        }
+        out.push(pending.splice(idx, 1)[0]);
+      }
+      return out;
+    }
+
+    async function showMore() {
+      if (busy || !started) return;
+      busy = true;
+      const gen = generation;
+      try {
+        if (countrySelect.value === 'saved') {
+          const next = savedList.slice(savedShown, savedShown + BATCH);
+          savedShown += next.length;
+          renderCards(next);
+          return;
+        }
+        if (pending.length < BATCH && !exhausted) {
+          loader.style.display = 'block';
+          await refill(BATCH);
+        }
+        if (gen !== generation) return;
+        loader.style.display = 'none';
+        if (pending.length) {
+          const first = newsContainer.children.length === 0;
+          renderCards(pickBatch());
+          if (first) statusMsg.textContent = `Ειδήσεις: ${countrySelect.options[countrySelect.selectedIndex].text} — Πατήστε σε μία για σύνοψη. Κατεβείτε για περισσότερες.`;
+          // Ετοιμάζουμε από πριν τις επόμενες, να μην περιμένει ο χρήστης
+          if (!exhausted) refill(BATCH * 2);
+        } else if (newsContainer.children.length === 0) {
+          statusMsg.textContent = 'Δεν βρέθηκαν ειδήσεις αυτή τη στιγμή. Ελέγξτε τη σύνδεση στο διαδίκτυο.';
+          scheduleRetry();
+        } else {
+          loader.textContent = '👏 Διαβάσατε όλες τις ειδήσεις της στιγμής. Σε λίγα λεπτά θα φέρω νεότερες…';
+          loader.style.display = 'block';
+          scheduleRetry();
+        }
+      } finally {
+        busy = false;
+      }
+      setTimeout(checkSentinel, 50);
+    }
+    function scheduleRetry() {
+      if (retryTimer) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        exhausted = false; queue = []; newInRound = 1;
+        loader.textContent = '⏳ Φέρνω κι άλλες ειδήσεις…';
+        showMore();
+      }, 4 * 60 * 1000);
+    }
+    function checkSentinel() {
+      const r = sentinel.getBoundingClientRect();
+      if (r.top < window.innerHeight + 1400) {
+        if (countrySelect.value === 'saved' && savedShown >= savedList.length) return;
+        if (exhausted && !pending.length) return;
+        showMore();
+      }
+    }
+    new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) showMore();
+    }, { rootMargin: '0px 0px 1400px 0px' }).observe(sentinel);
+
+    window.addEventListener('scroll', () => {
+      toTop.style.display = window.scrollY > 1200 ? 'block' : 'none';
+    }, { passive: true });
+    toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+    function renderCards(list) {
+      list.forEach(article => {
+        if (!article.catKey) article.catKey = keyFromClass(article.category);
+        const cat = CATS[article.catKey] || article.category || CATS.general;
+        const card = document.createElement('div');
+        card.className = `news-item ${cat.class}`;
+        const saved = isArticleSaved(article.link);
+        card.innerHTML = `
+          <div class="news-header">
+            <div class="news-badge-box">${cat.icon}</div>
+            <div class="news-meta-info">
+              <span class="news-category-tag">${esc(cat.name)}</span>
+              <span class="news-title">${esc(article.title)}</span>
+              ${article.source ? `<span class="news-source">📌 ${esc(article.source)}</span>` : ''}
+            </div>
+            <button type="button" class="fav-btn ${saved ? 'saved' : ''}" title="${saved ? 'Αφαίρεση από τα αποθηκευμένα' : 'Αποθήκευση άρθρου'}">${saved ? '★' : '☆'}</button>
+            <span class="chevron">▼</span>
+          </div>
+          <div class="news-details">
+            ${article.image ? `<img src="${esc(article.image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
+            <p class="news-summary">${esc(article.summary) || 'Η πηγή δεν δίνει σύνοψη — πατήστε το κουμπί για να το διαβάσετε ολόκληρο.'}</p>
+            <div class="details-actions">
+              <a class="read-more" href="${esc(article.link)}" target="_blank" rel="noopener noreferrer">Περισσότερες πληροφορίες στην πηγή ↗</a>
+            </div>
+          </div>`;
+        const favBtn = card.querySelector('.fav-btn');
+        favBtn.addEventListener('click', e => { e.stopPropagation(); toggleSaveArticle(article, favBtn, card); });
+        card.querySelector('.read-more').addEventListener('click', () => learnFrom(article, 2));
+        card.addEventListener('click', e => {
+          if (e.target.closest('a') || e.target.closest('.fav-btn')) return;
+          const isOpen = card.classList.contains('open');
+          document.querySelectorAll('.news-item.open').forEach(el => el.classList.remove('open'));
+          if (!isOpen) { card.classList.add('open'); learnFrom(article, 1); }
+        });
+        newsContainer.appendChild(card);
+      });
+    }
+
+    function startFeed() {
+      generation++;
+      started = true;
+      clearTimeout(retryTimer); retryTimer = null;
+      newsContainer.innerHTML = '';
+      loader.style.display = 'none';
+      loader.textContent = '⏳ Φέρνω κι άλλες ειδήσεις…';
+      queue = []; pending = []; seen = new Set();
+      round = 0; newInRound = 0; exhausted = false; refillPromise = null; busy = false;
+      showInterests();
+      const country = countrySelect.value;
+      if (country === 'saved') {
+        savedList = getSavedArticles(); savedShown = 0;
+        statusMsg.textContent = savedList.length
+          ? `Εμφανίζονται ${savedList.length} αποθηκευμένα άρθρα`
+          : 'Δεν έχετε αποθηκευμένα άρθρα ακόμη. Πατήστε το αστέρι (☆) δίπλα σε οποιαδήποτε είδηση για να την κρατήσετε.';
+        if (savedList.length) showMore();
+        return;
+      }
+      queue = buildQueue(country);
+      statusMsg.textContent = `Φόρτωση ειδήσεων για: ${countrySelect.options[countrySelect.selectedIndex].text}...`;
+      showMore();
     }
 
     async function initApp() {
       updateSavedCounter();
       try {
-        const res = await fetch('https://api.country.is/');
+        const res = await fetchT('https://api.country.is/', 5000);
         const data = await res.json();
         const code = data.country.toLowerCase();
-        if ([...countrySelect.options].some(opt => opt.value === code)) {
-          countrySelect.value = code;
-        }
+        if ([...countrySelect.options].some(opt => opt.value === code)) countrySelect.value = code;
       } catch {}
-      fetchNews();
+      startFeed();
     }
 
-    function cleanHtml(html) {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = html || '';
-      let text = tmp.textContent || tmp.innerText || '';
-      text = text.replace(/\s+/g, ' ').trim();
-      return text.length > 380 ? text.substring(0, 377) + '...' : text;
-    }
-
-    async function fetchNews() {
-      const country = countrySelect.value;
-      newsContainer.innerHTML = '';
-      loadMoreContainer.style.display = 'none';
-      allArticlesData = [];
-      displayedCount = 0;
-
-      if (country === 'saved') {
-        allArticlesData = getSavedArticles();
-        if (allArticlesData.length === 0) {
-          statusMsg.textContent = 'Δεν έχετε αποθηκευμένα άρθρα ακόμη. Πατήστε το αστέρι (☆) δίπλα σε οποιαδήποτε είδηση για να την κρατήσετε.';
-          return;
-        }
-        statusMsg.textContent = `Εμφανίζονται ${allArticlesData.length} αποθηκευμένα άρθρα`;
-        renderBatch();
-        return;
-      }
-
-      const countryName = countrySelect.options[countrySelect.selectedIndex].text;
-      const feeds = RSS_SOURCES[country] || RSS_SOURCES['cy'];
-
-      statusMsg.textContent = `Φόρτωση ειδήσεων για: ${countryName}...`;
-
-      try {
-        const requests = feeds.map(feedUrl => 
-          fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feedUrl)}`)
-            .then(r => r.json())
-            .catch(() => null)
-        );
-
-        const results = await Promise.all(requests);
-        const seenTitles = new Set();
-
-        results.forEach(data => {
-          if (data && data.status === 'ok' && Array.isArray(data.items)) {
-            data.items.forEach(item => {
-              const title = (item.title || '').trim();
-              if (title && !seenTitles.has(title.toLowerCase())) {
-                seenTitles.add(title.toLowerCase());
-                
-                let img = item.thumbnail || (item.enclosure && item.enclosure.link) || '';
-                if (!img && item.description) {
-                  const match = item.description.match(/<img[^>]+src=["']([^"']+)["']/i);
-                  if (match) img = match[1];
-                }
-
-                const cat = categorizeNews(title, item.categories, country);
-
-                allArticlesData.push({
-                  title: title,
-                  summary: cleanHtml(item.description || item.content),
-                  image: img,
-                  link: item.link,
-                  category: cat
-                });
-              }
-            });
-          }
-        });
-
-        if (allArticlesData.length === 0) {
-          statusMsg.textContent = 'Δεν βρέθηκαν διαθέσιμα θέματα αυτή τη στιγμή.';
-          return;
-        }
-
-        // Στις εκδόσεις χώρας μπαίνουν πρώτα τα τοπικά θέματα και μετά τα διεθνή
-        if (LOCAL[country]) {
-          const isWorld = a => a.category.class === 'cat-world';
-          allArticlesData = allArticlesData.filter(a => !isWorld(a)).concat(allArticlesData.filter(isWorld));
-        }
-
-        statusMsg.textContent = `Εμφανίζονται τα κορυφαία θέματα (${countryName}) — Πατήστε σε ένα για σύνοψη`;
-        renderBatch();
-
-      } catch {
-        statusMsg.textContent = 'Σφάλμα σύνδεσης. Ελέγξτε το διαδίκτυο.';
-      }
-    }
-
-    function renderBatch() {
-      const nextBatch = allArticlesData.slice(displayedCount, displayedCount + batchSize);
-      
-      nextBatch.forEach((article) => {
-        const card = document.createElement('div');
-        card.className = `news-item ${article.category.class}`;
-        const saved = isArticleSaved(article.link);
-
-        card.innerHTML = `
-          <div class="news-header">
-            <div class="news-badge-box">${article.category.icon}</div>
-            <div class="news-meta-info">
-              <span class="news-category-tag">${article.category.name}</span>
-              <span class="news-title">${article.title}</span>
-            </div>
-            <button type="button" class="fav-btn ${saved ? 'saved' : ''}" title="${saved ? 'Αφαίρεση από τα αποθηκευμένα' : 'Αποθήκευση άρθρου'}">
-              ${saved ? '★' : '☆'}
-            </button>
-            <span class="chevron">▼</span>
-          </div>
-          <div class="news-details">
-            ${article.image ? `<img src="${article.image}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
-            <p class="news-summary">${article.summary || 'Δεν υπάρχει διαθέσιμη σύντομη περιγραφή για αυτό το άρθρο.'}</p>
-            <div class="details-actions">
-              <a class="read-more" href="${article.link}" target="_blank" rel="noopener noreferrer">
-                Περισσότερες πληροφορίες στην πηγή ↗
-              </a>
-            </div>
-          </div>
-        `;
-
-        const favBtn = card.querySelector('.fav-btn');
-        favBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          toggleSaveArticle(article, favBtn, card);
-        });
-
-        card.addEventListener('click', (e) => {
-          if (e.target.closest('a') || e.target.closest('.fav-btn')) return;
-          const isOpen = card.classList.contains('open');
-          document.querySelectorAll('.news-item.open').forEach(el => el.classList.remove('open'));
-          if (!isOpen) card.classList.add('open');
-        });
-
-        newsContainer.appendChild(card);
-      });
-
-      displayedCount += nextBatch.length;
-
-      if (displayedCount < allArticlesData.length) {
-        loadMoreContainer.style.display = 'block';
-      } else {
-        loadMoreContainer.style.display = 'none';
-      }
-    }
-
-    loadMoreBtn.addEventListener('click', renderBatch);
-    countrySelect.addEventListener('change', fetchNews);
-    
+    countrySelect.addEventListener('change', startFeed);
     initApp();
   </script>
 <!-- υπογραφή · 12-12-2026 -->
