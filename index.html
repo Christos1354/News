@@ -99,16 +99,17 @@
       cursor: pointer;
     }
     
-    /* Κουμπί Google (G) δεξιά από τις χώρες */
-    #google_translate_element { flex: 0 0 auto; }
-    #google_translate_element .goog-te-gadget-simple {
-      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
-      background: #f8fafc; font-size: 1.05rem; cursor: pointer; white-space: nowrap;
+    /* Google Translate Styling */
+    #google_translate_element { display: inline-block; }
+    .goog-te-combo {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-size: 1rem;
     }
-    .goog-te-gadget-simple .goog-te-menu-value span:first-child { font-size: 1.05rem; }
-    .goog-logo-link, .gsk-kiwi { display: none !important; }
+    .goog-logo-link, .gsk-kiwi, .goog-te-gadget span { display: none !important; }
     body { top: 0 !important; }
-    .goog-te-banner-frame, iframe.skiptranslate { display: none !important; }
     .news-time { display: block; font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
 
     .status {
@@ -328,8 +329,8 @@
         <option value="fr">🇫🇷 Γαλλία</option>
         <option value="saved" id="savedOption">⭐ Αποθηκευμένα (0)</option>
       </select>
-      <div id="google_translate_element"></div>
     </div>
+    <div id="google_translate_element"></div>
   </div>
 
   <div id="interestsBar" class="interests-bar">
@@ -342,11 +343,23 @@
   <div id="sentinel"></div>
   <button type="button" id="toTop" class="to-top" title="Επιστροφή επάνω">⬆</button>
 
+  <!-- Google Translate -->
+  <script type="text/javascript">
+    function googleTranslateElementInit() {
+      new google.translate.TranslateElement({
+        pageLanguage: 'en',   // όχι 'el': αλλιώς η Google κρύβει τα Ελληνικά από τη λίστα
+        includedLanguages: 'el,en,de,fr,it,es,ru,ar',
+        layout: google.translate.TranslateElement.InlineLayout.SIMPLE
+      }, 'google_translate_element');
+    }
+  </script>
+  <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+
 
   <script>
-    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 β' (νεότερες πρώτα & κουμπί G) =====
+    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 γ' (νεότερες πρώτα & κουμπί G) =====
        • Οι ειδήσεις έρχονται με σειρά ώρας: πρώτα οι πιο νέες.
-       • Κουμπί G της Google δεξιά από τις χώρες· μεταφράζει και τις ξένες ειδήσεις (21-12-2026 β').
+       • Κουμπί G όπως πριν, που δεν κρύβει πια τα Ελληνικά (21-12-2026 γ').
        • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
        • Ειδήσεις από όλο τον κόσμο, στη γλώσσα της κάθε έκδοσης.
        • Μαθαίνει τι ανοίγει ο κάθε χρήστης και του δείχνει πρώτα τέτοια θέματα.
@@ -881,17 +894,5 @@
   </script>
 <!-- υπογραφή · 12-12-2026 -->
 <script src="https://cdn.jsdelivr.net/gh/Christos1354/ypografi@main/ypografi.js" defer></script>
-  <!-- Google Translate: «auto» ώστε να υπάρχουν τα Ελληνικά και να μεταφράζονται οι ξένες ειδήσεις -->
-  <script type="text/javascript">
-    function googleTranslateElementInit() {
-      new google.translate.TranslateElement({
-        pageLanguage: 'auto',
-        includedLanguages: 'el,en,de,fr,it,es,ru,ar,tr,zh-CN',
-        layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
-        autoDisplay: false
-      }, 'google_translate_element');
-    }
-  </script>
-  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 </body>
 </html>
