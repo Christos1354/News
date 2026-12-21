@@ -99,17 +99,12 @@
       cursor: pointer;
     }
     
-    /* Google Translate Styling */
-    #google_translate_element { display: inline-block; }
-    .goog-te-combo {
-      padding: 8px 10px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #f8fafc;
-      font-size: 1rem;
-    }
-    .goog-logo-link, .gsk-kiwi, .goog-te-gadget span { display: none !important; }
-    body { top: 0 !important; }
+    /* Δική μας μετάφραση (αντί για το κουμπί της Google) */
+    .lang-box { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 210px; }
+    .lang-box label { font-size: 1.05rem; font-weight: 600; color: var(--primary); white-space: nowrap; }
+    .lang-box select { min-width: 0; }
+    .news-time { display: block; font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
+    .tr-note { display: block; font-size: 0.85rem; color: #0369a1; margin-top: 6px; font-style: italic; }
 
     .status {
       text-align: center;
@@ -329,7 +324,20 @@
         <option value="saved" id="savedOption">⭐ Αποθηκευμένα (0)</option>
       </select>
     </div>
-    <div id="google_translate_element"></div>
+    <div class="lang-box">
+      <label for="langSelect">🌐 Γλώσσα:</label>
+      <select id="langSelect" aria-label="Γλώσσα στην οποία μεταφράζονται οι ειδήσεις">
+        <option value="el">Ελληνικά</option>
+        <option value="en">English</option>
+        <option value="de">Deutsch</option>
+        <option value="fr">Français</option>
+        <option value="it">Italiano</option>
+        <option value="es">Español</option>
+        <option value="ru">Русский</option>
+        <option value="ar">العربية</option>
+        <option value="off">Χωρίς μετάφραση</option>
+      </select>
+    </div>
   </div>
 
   <div id="interestsBar" class="interests-bar">
@@ -342,20 +350,11 @@
   <div id="sentinel"></div>
   <button type="button" id="toTop" class="to-top" title="Επιστροφή επάνω">⬆</button>
 
-  <!-- Google Translate -->
-  <script type="text/javascript">
-    function googleTranslateElementInit() {
-      new google.translate.TranslateElement({
-        pageLanguage: 'el',
-        includedLanguages: 'el,en,de,fr,it,es,ru,ar',
-        layout: google.translate.TranslateElement.InlineLayout.SIMPLE
-      }, 'google_translate_element');
-    }
-  </script>
-  <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
   <script>
-    /* ===== Παγκόσμιος Παλμός — έκδοση 17-12-2026 γ' (χρώματα & φωτογραφίες) =====
+    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 (νεότερες πρώτα & δική μας μετάφραση) =====
+       • Οι ειδήσεις έρχονται με σειρά ώρας: πρώτα οι πιο νέες.
+       • Μεταφράζει μόνη της τίτλους και σύνοψη στη γλώσσα που διαλέγει ο χρήστης.
        • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
        • Ειδήσεις από όλο τον κόσμο, στη γλώσσα της κάθε έκδοσης.
        • Μαθαίνει τι ανοίγει ο κάθε χρήστης και του δείχνει πρώτα τέτοια θέματα.
@@ -373,6 +372,47 @@
     const STORAGE_KEY = 'pagkosmios_palmos_saved';
     const INTEREST_KEY = 'pagkosmios_palmos_interest';
     const BATCH = 10;
+    const LANG_KEY = 'pagkosmios_palmos_lang';
+    const langSelect = document.getElementById('langSelect');
+    try { const l = localStorage.getItem(LANG_KEY); if (l && [...langSelect.options].some(o => o.value === l)) langSelect.value = l; } catch {}
+
+    /* ---------- Μετάφραση ---------- */
+    const LANG_NAMES = { el: 'ελληνικά', en: 'αγγλικά', de: 'γερμανικά', fr: 'γαλλικά', it: 'ιταλικά', es: 'ισπανικά', ru: 'ρωσικά', ar: 'αραβικά' };
+    const trCache = new Map();
+    function needsTr(article) {
+      const to = langSelect.value;
+      return to !== 'off' && article.lang !== to;
+    }
+    async function translateText(text, to) {
+      if (!text) return '';
+      const k = to + '|' + text;
+      if (trCache.has(k)) return trCache.get(k);
+      const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
+      const r = await fetchT(url, 8000);
+      const d = await r.json();
+      const out = (d[0] || []).map(x => x[0] || '').join('');
+      if (out) trCache.set(k, out);
+      return out || text;
+    }
+    async function translateCard(card, article) {
+      const to = langSelect.value;
+      if (!needsTr(article)) return;
+      const titleEl = card.querySelector('.news-title');
+      const sumEl = card.querySelector('.news-summary');
+      try {
+        const t = await translateText(article.title, to);
+        if (card.isConnected && langSelect.value === to) titleEl.textContent = t;
+        if (article.summary) {
+          const sm = await translateText(article.summary, to);
+          if (card.isConnected && langSelect.value === to) sumEl.textContent = sm;
+        }
+        const from = LANG_NAMES[article.lang];
+        if (to === 'el' && card.isConnected && t !== article.title) {
+          const note = card.querySelector('.tr-note');
+          if (note) note.textContent = '🌐 Αυτόματη μετάφραση' + (from ? ' από τα ' + from : '');
+        }
+      } catch {}
+    }
 
     // Κάθε πηγή: διεύθυνση και (προαιρετικά) η κατηγορία της.
     // Όλες ελέγχθηκαν στις 17-12-2026 ότι απαντούν γρήγορα.
@@ -680,7 +720,12 @@
       // Το Google News επαναλαμβάνει μόνο τον τίτλο — δεν είναι σύνοψη
       if (source && norm(summary).startsWith(norm(title).slice(0, 25))) summary = '';
       const catKey = categorizeKey(title, item.categories, country, src.hint);
-      return { title, summary, image: img, link, source, catKey, category: CATS[catKey] };
+      let time = 0;
+      const pd = (item.pubDate || '').trim();
+      if (pd) { time = Date.parse(/^\d{4}-\d\d-\d\d \d/.test(pd) ? pd.replace(' ', 'T') + 'Z' : pd) || 0; }
+      if (time > Date.now() + 3600000) time = Date.now();
+      const lang = src.lang || (SOURCES[country] || {}).lang || 'el';
+      return { title, summary, image: img, link, source, catKey, category: CATS[catKey], time, lang };
     }
 
     async function doRefill(min, gen, country) {
@@ -689,14 +734,14 @@
         if (gen !== generation) return;
         if (!queue.length) { exhausted = true; return; }
         tries++;
-        const batch = queue.splice(0, 2);
+        // Στην αρχή φέρνουμε 4 πηγές μαζί, για να βρούμε τις πιο πρόσφατες
+        const batch = queue.splice(0, round === 0 && tries === 1 && !newsContainer.children.length ? 4 : 2);
         batch.forEach(b => fetched.add(b.url));
         const results = await Promise.all(batch.map(s => fetchFeed(s.url).then(items => ({ s, items }))));
         if (gen !== generation) return;
         let fresh = [];
         results.forEach(({ s, items }) => items.forEach(it => { const a = makeArticle(it, s, country); if (a) fresh.push(a); }));
         // Στην πρώτη φόρτωση χώρας: πρώτα τα τοπικά, μετά τα διεθνή
-        if (round === 0 && LOCAL[country]) fresh = fresh.filter(a => a.catKey !== 'world').concat(fresh.filter(a => a.catKey === 'world'));
         newInRound += fresh.length;
         pending.push(...fresh);
         if (fresh.length) exhausted = false;
@@ -710,19 +755,23 @@
       return refillPromise;
     }
 
-    // Διαλέγει τις επόμενες 10: οι περισσότερες ταιριάζουν με τα ενδιαφέροντα,
-    // κάθε τρίτη είναι η πιο πρόσφατη, για ποικιλία.
+    // Διαλέγει τις επόμενες 10, πρώτα τις πιο νέες.
+    // Όσες ταιριάζουν με τα ενδιαφέροντα του χρήστη ανεβαίνουν λίγο (έως ~3 ώρες).
     function pickBatch() {
-      const out = [];
-      while (out.length < BATCH && pending.length) {
-        let idx = 0;
-        if (out.length % 3 !== 2) {
-          let best = -1;
-          pending.forEach((a, i) => { const s = scoreOf(a); if (s > best) { best = s; idx = i; } });
-        }
-        out.push(pending.splice(idx, 1)[0]);
-      }
-      return out;
+      const first = newsContainer.children.length === 0;
+      const rank = a => (a.time || 0) + (first ? 0 : Math.min(scoreOf(a), 6) * 30 * 60000);
+      pending.sort((a, b) => rank(b) - rank(a));
+      return pending.splice(0, BATCH);
+    }
+    function timeAgo(t) {
+      if (!t) return '';
+      const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+      if (m < 1) return 'μόλις τώρα';
+      if (m < 60) return 'πριν ' + m + (m === 1 ? ' λεπτό' : ' λεπτά');
+      const h = Math.round(m / 60);
+      if (h < 24) return 'πριν ' + h + (h === 1 ? ' ώρα' : ' ώρες');
+      const d = Math.round(h / 24);
+      return 'πριν ' + d + (d === 1 ? ' μέρα' : ' μέρες');
     }
 
     async function showMore() {
@@ -802,6 +851,7 @@
 
     function renderCards(list) {
       list.forEach(article => {
+        if (!article.lang) article.lang = 'auto';   // παλιά αποθηκευμένα άρθρα
         if (!article.catKey) article.catKey = keyFromClass(article.category);
         const cat = CATS[article.catKey] || article.category || CATS.general;
         const card = document.createElement('div');
@@ -816,12 +866,14 @@
               <span class="news-category-tag">${esc(cat.name)}</span>
               <span class="news-title">${esc(article.title)}</span>
               ${article.source ? `<span class="news-source">📌 ${esc(article.source)}</span>` : ''}
+              ${article.time ? `<span class="news-time">🕒 ${timeAgo(article.time)}</span>` : ''}
             </div>
             <button type="button" class="fav-btn ${saved ? 'saved' : ''}" title="${saved ? 'Αφαίρεση από τα αποθηκευμένα' : 'Αποθήκευση άρθρου'}">${saved ? '★' : '☆'}</button>
             <span class="chevron">▼</span>
           </div>
           <div class="news-details">
             <p class="news-summary">${esc(article.summary) || 'Η πηγή δεν δίνει σύνοψη — πατήστε το κουμπί για να το διαβάσετε ολόκληρο.'}</p>
+            ${needsTr(article) && langSelect.value === 'el' ? '<span class="tr-note"></span>' : ''}
             <div class="details-actions">
               <a class="read-more" href="${esc(article.link)}" target="_blank" rel="noopener noreferrer">Περισσότερες πληροφορίες στην πηγή ↗</a>
             </div>
@@ -837,6 +889,7 @@
           if (!isOpen) { card.classList.add('open'); learnFrom(article, 1); }
         });
         newsContainer.appendChild(card);
+        translateCard(card, article);
       });
     }
 
@@ -876,6 +929,10 @@
     }
 
     countrySelect.addEventListener('change', startFeed);
+    langSelect.addEventListener('change', () => {
+      try { localStorage.setItem(LANG_KEY, langSelect.value); } catch {}
+      startFeed();
+    });
     initApp();
   </script>
 <!-- υπογραφή · 12-12-2026 -->
