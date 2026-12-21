@@ -347,7 +347,7 @@
   <script type="text/javascript">
     function googleTranslateElementInit() {
       new google.translate.TranslateElement({
-        pageLanguage: 'en',   // όχι 'el': αλλιώς η Google κρύβει τα Ελληνικά από τη λίστα
+        pageLanguage: 'el',
         includedLanguages: 'el,en,de,fr,it,es,ru,ar',
         layout: google.translate.TranslateElement.InlineLayout.SIMPLE
       }, 'google_translate_element');
@@ -355,11 +355,9 @@
   </script>
   <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
-
   <script>
-    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 γ' (νεότερες πρώτα & κουμπί G) =====
-       • Οι ειδήσεις έρχονται με σειρά ώρας: πρώτα οι πιο νέες.
-       • Κουμπί G όπως πριν, που δεν κρύβει πια τα Ελληνικά (21-12-2026 γ').
+    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 δ' (όπως 17-12-2026 γ', συν: νεότερες πρώτα & ώρα) =====
+       • Οι ειδήσεις έρχονται με σειρά ώρας: πρώτα οι πιο νέες, με την ώρα τους.
        • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
        • Ειδήσεις από όλο τον κόσμο, στη γλώσσα της κάθε έκδοσης.
        • Μαθαίνει τι ανοίγει ο κάθε χρήστης και του δείχνει πρώτα τέτοια θέματα.
@@ -688,8 +686,7 @@
       const pd = (item.pubDate || '').trim();
       if (pd) { time = Date.parse(/^\d{4}-\d\d-\d\d \d/.test(pd) ? pd.replace(' ', 'T') + 'Z' : pd) || 0; }
       if (time > Date.now() + 3600000) time = Date.now();
-      const lang = src.lang || (SOURCES[country] || {}).lang || 'el';
-      return { title, summary, image: img, link, source, catKey, category: CATS[catKey], time, lang };
+      return { title, summary, image: img, link, source, catKey, category: CATS[catKey], time };
     }
 
     async function doRefill(min, gen, country) {
@@ -698,14 +695,14 @@
         if (gen !== generation) return;
         if (!queue.length) { exhausted = true; return; }
         tries++;
-        // Στην αρχή φέρνουμε 4 πηγές μαζί, για να βρούμε τις πιο πρόσφατες
-        const batch = queue.splice(0, round === 0 && tries === 1 && !newsContainer.children.length ? 4 : 2);
+        const batch = queue.splice(0, 2);
         batch.forEach(b => fetched.add(b.url));
         const results = await Promise.all(batch.map(s => fetchFeed(s.url).then(items => ({ s, items }))));
         if (gen !== generation) return;
         let fresh = [];
         results.forEach(({ s, items }) => items.forEach(it => { const a = makeArticle(it, s, country); if (a) fresh.push(a); }));
         // Στην πρώτη φόρτωση χώρας: πρώτα τα τοπικά, μετά τα διεθνή
+        if (round === 0 && LOCAL[country]) fresh = fresh.filter(a => a.catKey !== 'world').concat(fresh.filter(a => a.catKey === 'world'));
         newInRound += fresh.length;
         pending.push(...fresh);
         if (fresh.length) exhausted = false;
