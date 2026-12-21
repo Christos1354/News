@@ -99,12 +99,17 @@
       cursor: pointer;
     }
     
-    /* Δική μας μετάφραση (αντί για το κουμπί της Google) */
-    .lang-box { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 210px; }
-    .lang-box label { font-size: 1.05rem; font-weight: 600; color: var(--primary); white-space: nowrap; }
-    .lang-box select { min-width: 0; }
+    /* Κουμπί Google (G) δεξιά από τις χώρες */
+    #google_translate_element { flex: 0 0 auto; }
+    #google_translate_element .goog-te-gadget-simple {
+      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: #f8fafc; font-size: 1.05rem; cursor: pointer; white-space: nowrap;
+    }
+    .goog-te-gadget-simple .goog-te-menu-value span:first-child { font-size: 1.05rem; }
+    .goog-logo-link, .gsk-kiwi { display: none !important; }
+    body { top: 0 !important; }
+    .goog-te-banner-frame, iframe.skiptranslate { display: none !important; }
     .news-time { display: block; font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
-    .tr-note { display: block; font-size: 0.85rem; color: #0369a1; margin-top: 6px; font-style: italic; }
 
     .status {
       text-align: center;
@@ -323,20 +328,7 @@
         <option value="fr">🇫🇷 Γαλλία</option>
         <option value="saved" id="savedOption">⭐ Αποθηκευμένα (0)</option>
       </select>
-    </div>
-    <div class="lang-box">
-      <label for="langSelect">🌐 Γλώσσα:</label>
-      <select id="langSelect" aria-label="Γλώσσα στην οποία μεταφράζονται οι ειδήσεις">
-        <option value="el">Ελληνικά</option>
-        <option value="en">English</option>
-        <option value="de">Deutsch</option>
-        <option value="fr">Français</option>
-        <option value="it">Italiano</option>
-        <option value="es">Español</option>
-        <option value="ru">Русский</option>
-        <option value="ar">العربية</option>
-        <option value="off">Χωρίς μετάφραση</option>
-      </select>
+      <div id="google_translate_element"></div>
     </div>
   </div>
 
@@ -352,9 +344,9 @@
 
 
   <script>
-    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 (νεότερες πρώτα & δική μας μετάφραση) =====
+    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 β' (νεότερες πρώτα & κουμπί G) =====
        • Οι ειδήσεις έρχονται με σειρά ώρας: πρώτα οι πιο νέες.
-       • Μεταφράζει μόνη της τίτλους και σύνοψη στη γλώσσα που διαλέγει ο χρήστης.
+       • Κουμπί G της Google δεξιά από τις χώρες· μεταφράζει και τις ξένες ειδήσεις (21-12-2026 β').
        • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
        • Ειδήσεις από όλο τον κόσμο, στη γλώσσα της κάθε έκδοσης.
        • Μαθαίνει τι ανοίγει ο κάθε χρήστης και του δείχνει πρώτα τέτοια θέματα.
@@ -372,47 +364,6 @@
     const STORAGE_KEY = 'pagkosmios_palmos_saved';
     const INTEREST_KEY = 'pagkosmios_palmos_interest';
     const BATCH = 10;
-    const LANG_KEY = 'pagkosmios_palmos_lang';
-    const langSelect = document.getElementById('langSelect');
-    try { const l = localStorage.getItem(LANG_KEY); if (l && [...langSelect.options].some(o => o.value === l)) langSelect.value = l; } catch {}
-
-    /* ---------- Μετάφραση ---------- */
-    const LANG_NAMES = { el: 'ελληνικά', en: 'αγγλικά', de: 'γερμανικά', fr: 'γαλλικά', it: 'ιταλικά', es: 'ισπανικά', ru: 'ρωσικά', ar: 'αραβικά' };
-    const trCache = new Map();
-    function needsTr(article) {
-      const to = langSelect.value;
-      return to !== 'off' && article.lang !== to;
-    }
-    async function translateText(text, to) {
-      if (!text) return '';
-      const k = to + '|' + text;
-      if (trCache.has(k)) return trCache.get(k);
-      const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
-      const r = await fetchT(url, 8000);
-      const d = await r.json();
-      const out = (d[0] || []).map(x => x[0] || '').join('');
-      if (out) trCache.set(k, out);
-      return out || text;
-    }
-    async function translateCard(card, article) {
-      const to = langSelect.value;
-      if (!needsTr(article)) return;
-      const titleEl = card.querySelector('.news-title');
-      const sumEl = card.querySelector('.news-summary');
-      try {
-        const t = await translateText(article.title, to);
-        if (card.isConnected && langSelect.value === to) titleEl.textContent = t;
-        if (article.summary) {
-          const sm = await translateText(article.summary, to);
-          if (card.isConnected && langSelect.value === to) sumEl.textContent = sm;
-        }
-        const from = LANG_NAMES[article.lang];
-        if (to === 'el' && card.isConnected && t !== article.title) {
-          const note = card.querySelector('.tr-note');
-          if (note) note.textContent = '🌐 Αυτόματη μετάφραση' + (from ? ' από τα ' + from : '');
-        }
-      } catch {}
-    }
 
     // Κάθε πηγή: διεύθυνση και (προαιρετικά) η κατηγορία της.
     // Όλες ελέγχθηκαν στις 17-12-2026 ότι απαντούν γρήγορα.
@@ -851,7 +802,6 @@
 
     function renderCards(list) {
       list.forEach(article => {
-        if (!article.lang) article.lang = 'auto';   // παλιά αποθηκευμένα άρθρα
         if (!article.catKey) article.catKey = keyFromClass(article.category);
         const cat = CATS[article.catKey] || article.category || CATS.general;
         const card = document.createElement('div');
@@ -873,7 +823,6 @@
           </div>
           <div class="news-details">
             <p class="news-summary">${esc(article.summary) || 'Η πηγή δεν δίνει σύνοψη — πατήστε το κουμπί για να το διαβάσετε ολόκληρο.'}</p>
-            ${needsTr(article) && langSelect.value === 'el' ? '<span class="tr-note"></span>' : ''}
             <div class="details-actions">
               <a class="read-more" href="${esc(article.link)}" target="_blank" rel="noopener noreferrer">Περισσότερες πληροφορίες στην πηγή ↗</a>
             </div>
@@ -889,7 +838,6 @@
           if (!isOpen) { card.classList.add('open'); learnFrom(article, 1); }
         });
         newsContainer.appendChild(card);
-        translateCard(card, article);
       });
     }
 
@@ -929,13 +877,21 @@
     }
 
     countrySelect.addEventListener('change', startFeed);
-    langSelect.addEventListener('change', () => {
-      try { localStorage.setItem(LANG_KEY, langSelect.value); } catch {}
-      startFeed();
-    });
     initApp();
   </script>
 <!-- υπογραφή · 12-12-2026 -->
 <script src="https://cdn.jsdelivr.net/gh/Christos1354/ypografi@main/ypografi.js" defer></script>
+  <!-- Google Translate: «auto» ώστε να υπάρχουν τα Ελληνικά και να μεταφράζονται οι ξένες ειδήσεις -->
+  <script type="text/javascript">
+    function googleTranslateElementInit() {
+      new google.translate.TranslateElement({
+        pageLanguage: 'auto',
+        includedLanguages: 'el,en,de,fr,it,es,ru,ar,tr,zh-CN',
+        layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
+        autoDisplay: false
+      }, 'google_translate_element');
+    }
+  </script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 </body>
 </html>
