@@ -791,7 +791,7 @@
           if (replacing) { newsContainer.innerHTML = ''; replacing = false; }
           renderCards(next);
           if (first) { lastLoad = Date.now(); refreshBtn.disabled = false; }
-          if (first) statusMsg.textContent = `Ειδήσεις: ${countrySelect.options[countrySelect.selectedIndex].text} — ενημερώθηκε στις ${new Date().toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })}. Πατήστε σε μία για σύνοψη.`;
+          if (first) statusMsg.textContent = `Ειδήσεις: ${countrySelect.options[countrySelect.selectedIndex].text} — ενημερώθηκε στις ${new Date().toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}. Πατήστε σε μία για σύνοψη.`;
           // Ετοιμάζουμε από πριν τις επόμενες, να μην περιμένει ο χρήστης
           if (!exhausted) refill(BATCH * 4);
           else if (!pending.length) {
