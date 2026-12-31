@@ -295,6 +295,11 @@
     }
   </style>
 <!-- λουκέτο · 23-12-2026 --><script async src="https://cdn.jsdelivr.net/gh/Christos1354/ypografi@main/louketo.js?v=2" data-app="Παγκόσμιος Παλμός"></script>
+<style>
+  .refresh-btn { display: block; margin: 0 auto 18px; padding: 12px 26px; font: inherit; font-size: 1.1rem; font-weight: 700; color: #fff; background: #1e3a8a; border: 0; border-radius: 999px; cursor: pointer; }
+  .refresh-btn:disabled { opacity: .6; }
+  .new-banner { display: none; position: fixed; z-index: 50; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 14px); width: max-content; max-width: 92vw; padding: 14px 22px; font: inherit; font-size: 1.1rem; font-weight: 700; color: #fff; background: #15803d; border: 0; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.3); cursor: pointer; }
+</style>
 </head>
 <body>
 
@@ -340,6 +345,8 @@
     <button type="button" id="resetInterests">Ξεκίνα από την αρχή</button>
   </div>
   <div id="statusMsg" class="status">Αυτόματος εντοπισμός τοποθεσίας & φόρτωση...</div>
+  <button type="button" id="refreshBtn" class="refresh-btn">🔄 Ανανέωση</button>
+  <button type="button" id="newBanner" class="new-banner">🟢 Υπάρχουν νέες ειδήσεις — πάτησε εδώ</button>
   <div id="newsContainer"></div>
   <div id="loader" class="loader">⏳ Φέρνω κι άλλες ειδήσεις…</div>
   <div id="sentinel"></div>
@@ -358,7 +365,8 @@
   <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 
   <script>
-    /* ===== Παγκόσμιος Παλμός — έκδοση 21-12-2026 δ' (όπως 17-12-2026 γ', συν: νεότερες πρώτα & ώρα) =====
+    /* ===== Παγκόσμιος Παλμός — έκδοση 31-12-2026 =====
+       • Οι ειδήσεις έρχονται κατευθείαν από τις πηγές (functions/api/feed.js) και ανανεώνονται μόνες τους.
        • Οι ειδήσεις έρχονται με σειρά ώρας: πρώτα οι πιο νέες, με την ώρα τους.
        • Ατέλειωτη ροή: όσο ο χρήστης κατεβαίνει, φέρνει μόνη της κι άλλες ειδήσεις.
        • Ειδήσεις από όλο τον κόσμο, στη γλώσσα της κάθε έκδοσης.
@@ -604,29 +612,46 @@
         const media = el.getElementsByTagName('media:content')[0] || el.getElementsByTagName('media:thumbnail')[0] || el.getElementsByTagName('enclosure')[0];
         return {
           title: txt(el, 'title'),
-          link: linkEl ? (linkEl.getAttribute('href') || linkEl.textContent) : '',
+          link: (linkEl ? (linkEl.getAttribute('href') || linkEl.textContent) : '').trim(),
+          pubDate: txt(el, 'pubDate') || txt(el, 'published') || txt(el, 'updated') || txt(el, 'dc:date'),
+          content: txt(el, 'content:encoded'),
           description: txt(el, 'description') || txt(el, 'summary') || txt(el, 'content'),
           categories: [...el.getElementsByTagName('category')].map(c => c.textContent || c.getAttribute('term') || ''),
           thumbnail: media ? media.getAttribute('url') || '' : ''
         };
       });
     }
+    // Πρώτα ο δικός μας «ταχυδρόμος». Αν μια πηγή δεν του απαντά, δοκιμάζουμε την παλιά υπηρεσία.
+    const API = location.hostname.endsWith('news-4all.pages.dev') ? '/api/feed?url=' : 'https://news-4all.pages.dev/api/feed?url=';
     async function fetchFeed(url) {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetchT(API + encodeURIComponent(url), 10000);
+        if (r.ok) {
+          const buf = await r.arrayBuffer();
+          const enc = (new TextDecoder().decode(buf.slice(0, 200)).match(/encoding=["']([\w-]+)["']/i) || [])[1] || 'utf-8';
+          const items = parseXml(new TextDecoder(enc).decode(buf));
+          if (items.length) return items;
+        }
+      } catch {}
+      return fetchBackup(url);
+    }
+    let backupChain = Promise.resolve();   // μία-μία, για να μη μας μπλοκάρει
+    function fetchBackup(url) {
+      const job = backupChain.then(async () => {
         try {
-          const r = await fetchT(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`, 7000);
+          const r = await fetchT(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`, 5000);
           const d = await r.json();
           if (d && d.status === 'ok' && Array.isArray(d.items)) return d.items;
-          if (!/rate|limit|retried/i.test((d && d.message) || '')) return [];
         } catch {}
-        await new Promise(res => setTimeout(res, 1200));
-      }
-      return [];
+        return [];
+      });
+      backupChain = job;
+      return job;
     }
     function cleanHtml(html) {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = html || '';
-      const text = (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+      const doc = new DOMParser().parseFromString(html || '', 'text/html');
+      doc.querySelectorAll('script, style').forEach(x => x.remove());
+      const text = (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
       return text.length > 380 ? text.substring(0, 377) + '...' : text;
     }
     function esc(s) {
@@ -660,6 +685,14 @@
       return [...src.own, ...extra];
     }
 
+    const MAX_AGE = 48 * 3600000;
+    const keyOf = title => norm(title).replace(/[^a-zα-ω0-9]/g, '');
+    function timeOf(item) {
+      const pd = (item.pubDate || '').trim().replace(/\bEEST$/, '+0300').replace(/\bEET$/, '+0200');
+      if (!pd) return 0;
+      const t = Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(pd) ? pd.replace(' ', 'T') + 'Z' : pd) || 0;
+      return Math.min(t, Date.now());
+    }
     function makeArticle(item, src, country) {
       let title = decode((item.title || '').trim());
       let source = '';
@@ -668,10 +701,12 @@
         const m = title.match(/^(.*\S)\s+[-–]\s+([^-–]{2,60})$/);
         if (m) { title = m[1]; source = m[2]; }
       }
-      if (!title || !link) return null;
+      if (!title || !/^https?:/.test(link)) return null;
       // Στην ελληνική έκδοση μόνο ειδήσεις γραμμένες στα ελληνικά
       if ((SOURCES[country] || {}).lang === 'el' && !/[α-ωά-ώ]/i.test(title)) return null;
-      const key = norm(title).replace(/[^a-zα-ω0-9]/g, '');
+      const time = timeOf(item);
+      if (time && Date.now() - time > MAX_AGE) return null;   // όχι μπαγιάτικες
+      const key = keyOf(title);
       if (seen.has(key)) return null;
       seen.add(key);
       let img = item.thumbnail || (item.enclosure && item.enclosure.link) || '';
@@ -684,10 +719,6 @@
       // Το Google News επαναλαμβάνει μόνο τον τίτλο — δεν είναι σύνοψη
       if (source && norm(summary).startsWith(norm(title).slice(0, 25))) summary = '';
       const catKey = categorizeKey(title, item.categories, country, src.hint);
-      let time = 0;
-      const pd = (item.pubDate || '').trim();
-      if (pd) { time = Date.parse(/^\d{4}-\d\d-\d\d \d/.test(pd) ? pd.replace(' ', 'T') + 'Z' : pd) || 0; }
-      if (time > Date.now() + 3600000) time = Date.now();
       return { title, summary, image: img, link, source, catKey, category: CATS[catKey], time };
     }
 
@@ -697,7 +728,7 @@
         if (gen !== generation) return;
         if (!queue.length) { exhausted = true; return; }
         tries++;
-        const batch = queue.splice(0, 2);
+        const batch = queue.splice(0, fetched.size ? 4 : 8);   // στην αρχή πολλές μαζί, για να βρούμε τις πιο νέες
         batch.forEach(b => fetched.add(b.url));
         const results = await Promise.all(batch.map(s => fetchFeed(s.url).then(items => ({ s, items }))));
         if (gen !== generation) return;
@@ -713,7 +744,7 @@
     function refill(min) {
       if (!refillPromise) {
         const gen = generation, country = countrySelect.value;
-        refillPromise = doRefill(min, gen, country).finally(() => { refillPromise = null; });
+        refillPromise = doRefill(min, gen, country).finally(() => { if (gen === generation) refillPromise = null; });
       }
       return refillPromise;
     }
@@ -721,7 +752,7 @@
     // Διαλέγει τις επόμενες 10, πρώτα τις πιο νέες.
     // Όσες ταιριάζουν με τα ενδιαφέροντα του χρήστη ανεβαίνουν λίγο (έως ~3 ώρες).
     function pickBatch() {
-      const first = newsContainer.children.length === 0;
+      const first = isEmpty();
       const rank = a => (a.time || 0) + (first ? 0 : Math.min(scoreOf(a), 6) * 30 * 60000);
       pending.sort((a, b) => rank(b) - rank(a));
       return pending.splice(0, BATCH);
@@ -755,46 +786,89 @@
         if (gen !== generation) return;
         loader.style.display = 'none';
         if (pending.length) {
-          const first = newsContainer.children.length === 0;
-          renderCards(pickBatch());
-          if (first) statusMsg.textContent = `Ειδήσεις: ${countrySelect.options[countrySelect.selectedIndex].text} — Πατήστε σε μία για σύνοψη. Κατεβείτε για περισσότερες.`;
+          const first = isEmpty();
+          const next = pickBatch();
+          if (replacing) { newsContainer.innerHTML = ''; replacing = false; }
+          renderCards(next);
+          if (first) { lastLoad = Date.now(); refreshBtn.disabled = false; }
+          if (first) statusMsg.textContent = `Ειδήσεις: ${countrySelect.options[countrySelect.selectedIndex].text} — ενημερώθηκε στις ${new Date().toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })}. Πατήστε σε μία για σύνοψη.`;
           // Ετοιμάζουμε από πριν τις επόμενες, να μην περιμένει ο χρήστης
           if (!exhausted) refill(BATCH * 4);
           else if (!pending.length) {
-            loader.textContent = '👏 Διαβάσατε όλες τις ειδήσεις της στιγμής. Σε λίγα λεπτά θα φέρω νεότερες…';
+            loader.textContent = END_MSG;
             loader.style.display = 'block';
             scheduleRetry();
           }
-        } else if (newsContainer.children.length === 0) {
+        } else if (replacing && newsContainer.children.length) {
+          statusMsg.textContent = 'Δεν κατάφερα να φέρω νεότερες τώρα. Κρατώ τις προηγούμενες και ξαναδοκιμάζω σε λίγο.';
+          refreshBtn.disabled = false;
+          scheduleRetry();
+        } else if (isEmpty()) {
+          refreshBtn.disabled = false;
           statusMsg.textContent = 'Δεν βρέθηκαν ειδήσεις αυτή τη στιγμή. Ελέγξτε τη σύνδεση στο διαδίκτυο.';
           scheduleRetry();
         } else {
-          loader.textContent = '👏 Διαβάσατε όλες τις ειδήσεις της στιγμής. Σε λίγα λεπτά θα φέρω νεότερες…';
+          loader.textContent = END_MSG;
           loader.style.display = 'block';
           scheduleRetry();
         }
       } finally {
-        busy = false;
+        if (gen === generation) busy = false;
       }
       setTimeout(checkSentinel, 50);
     }
-    function scheduleRetry() {
-      if (retryTimer) return;
-      retryTimer = setTimeout(() => {
-        retryTimer = null;
-        exhausted = false; round++; newInRound = 0;
-        fetched = new Set(); queue = buildQueue(countrySelect.value);
-        loader.textContent = '⏳ Φέρνω κι άλλες ειδήσεις…';
-        showMore();
-      }, 4 * 60 * 1000);
+    /* ---------- Ανανέωση ---------- */
+    const END_MSG = '👏 Διαβάσατε όλες τις ειδήσεις της στιγμής. Μόλις βγουν νεότερες, θα σας ειδοποιήσω εδώ.';
+    const refreshBtn = document.getElementById('refreshBtn');
+    const newBanner = document.getElementById('newBanner');
+    let replacing = false;   // κρατά τις παλιές στην οθόνη ώσπου να έρθουν οι νέες
+    let lastLoad = 0, checking = false;
+    const isEmpty = () => replacing || newsContainer.children.length === 0;
+    function refreshNow() {
+      if (countrySelect.value === 'saved') return;
+      window.scrollTo({ top: 0 });
+      startFeed(true);
     }
+    // Αν δεν ήρθε τίποτε, ξαναδοκιμάζει μόνη της σε ένα λεπτό
+    function scheduleRetry() {
+      if (retryTimer || !isEmpty()) return;
+      retryTimer = setTimeout(() => { retryTimer = null; startFeed(true); }, 60 * 1000);
+    }
+    // Κάθε 5 λεπτά κοιτάζει αν βγήκαν νέες, χωρίς να διακόπτει την ανάγνωση
+    async function checkNew() {
+      const country = countrySelect.value;
+      if (checking || document.hidden || country === 'saved' || !started || isEmpty()) return;
+      checking = true;
+      const gen = generation;
+      try {
+        const lists = await Promise.all(SOURCES[country].own.map(f => fetchFeed(f.url)));
+        if (gen !== generation) return;
+        const greek = SOURCES[country].lang === 'el';
+        const isNew = lists.flat().some(it => {
+          const title = decode((it.title || '').trim());
+          return title && timeOf(it) > lastLoad - 30 * 60000 && !seen.has(keyOf(title)) && (!greek || /[α-ωά-ώ]/i.test(title));
+        });
+        if (isNew) newBanner.style.display = 'block';
+      } finally { checking = false; }
+    }
+    // Όταν ο χρήστης ξαναγυρίζει στην εφαρμογή μετά από ώρα, φέρνει αμέσως φρέσκες
+    function onReturn() {
+      if (document.hidden || !lastLoad || countrySelect.value === 'saved') return;
+      if (Date.now() - lastLoad > 10 * 60000) refreshNow(); else checkNew();
+    }
+    refreshBtn.addEventListener('click', refreshNow);
+    newBanner.addEventListener('click', refreshNow);
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('pageshow', e => { if (e.persisted) onReturn(); });
+    setInterval(checkNew, 5 * 60000);
+
     function checkSentinel() {
       const r = sentinel.getBoundingClientRect();
       if (r.top < window.innerHeight + 1400) {
         if (countrySelect.value === 'saved' && savedShown >= savedList.length) return;
         if (exhausted && !pending.length) {
-          if (newsContainer.children.length && !refillPromise) {
-            loader.textContent = '👏 Διαβάσατε όλες τις ειδήσεις της στιγμής. Σε λίγα λεπτά θα φέρω νεότερες…';
+          if (!isEmpty() && !refillPromise) {
+            loader.textContent = END_MSG;
             loader.style.display = 'block';
             scheduleRetry();
           }
@@ -853,11 +927,15 @@
       });
     }
 
-    function startFeed() {
+    function startFeed(keep) {
       generation++;
       started = true;
       clearTimeout(retryTimer); retryTimer = null;
-      newsContainer.innerHTML = '';
+      replacing = keep === true && newsContainer.children.length > 0;
+      if (!replacing) newsContainer.innerHTML = '';
+      newBanner.style.display = 'none';
+      refreshBtn.disabled = countrySelect.value !== 'saved';
+      refreshBtn.style.display = countrySelect.value === 'saved' ? 'none' : 'block';
       loader.style.display = 'none';
       loader.textContent = '⏳ Φέρνω κι άλλες ειδήσεις…';
       queue = []; pending = []; seen = new Set(); fetched = new Set();
@@ -888,7 +966,7 @@
       startFeed();
     }
 
-    countrySelect.addEventListener('change', startFeed);
+    countrySelect.addEventListener('change', () => startFeed());
     initApp();
   </script>
 <!-- υπογραφή · 12-12-2026 -->
